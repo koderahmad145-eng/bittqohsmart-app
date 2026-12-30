@@ -2486,6 +2486,14 @@ async function handleAdminLoginSubmit(e) {
   state.currentPage = 'dashboard';
   const popup = document.getElementById('modalLoginForm');
   const loader = document.getElementById('loadingBackdropOverlay');
+
+  // Lepaskan kunci posisi body dari popup sebelum dashboard mulai masuk.
+  // Jika dibiarkan aktif selama transisi, posisi body yang sempat dibuat fixed
+  // dapat membuat viewport terlihat terangkat pada perangkat mobile.
+  document.documentElement.classList.remove('bendahara-modal-locked');
+  document.body.style.top = '';
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+
   await geserMasukDasbor(() => {
     document.body.classList.remove('is-login-locked');
     applySessionShell();
