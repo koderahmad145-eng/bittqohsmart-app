@@ -1227,6 +1227,47 @@ body::after{bottom:0;top:auto;height:env(safe-area-inset-bottom,0px)}
 #appShell.ghost-halaman{position:fixed!important;top:0;left:50%;transform:translateX(-50%)!important;pointer-events:none}
 #appShell.ghost-halaman *,#appShell.baru-masuk *{animation:none!important;transition:none!important}
 </style>
+
+<style id="bendahara-login-modal-refinement">
+html.bendahara-modal-locked, html.bendahara-modal-locked body { overflow:hidden!important; overscroll-behavior:none!important; }
+html.bendahara-modal-locked body { position:fixed!important; left:0!important; right:0!important; width:100%!important; }
+#modalLoginForm { touch-action:none!important; overscroll-behavior:none!important; transition:opacity .45s cubic-bezier(.22,1,.36,1)!important; }
+#modalLoginForm .modal-sheet-panel { transition:transform .5s cubic-bezier(.32,.72,0,1)!important; will-change:transform; }
+#modalLoginForm.is-closing .modal-sheet-panel { transition:transform .42s cubic-bezier(.32,.72,0,1)!important; }
+#modalLoginForm .modal-sheet-panel { touch-action:pan-y; }
+</style>
+
+
+<style id="bendahara-dashboard-static-transition">
+/* Begitu dashboard aktif, hentikan seluruh gerak sisa layar login dan popup. */
+body.is-dashboard-mode { --keyboard-lift: 0px !important; }
+body.is-dashboard-mode .login-screen-gradient,
+body.is-dashboard-mode .login-screen-gradient *,
+body.is-dashboard-mode .login-center-stage,
+body.is-dashboard-mode .login-center-art-img {
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+  translate: none !important;
+}
+body.is-dashboard-mode .login-screen-gradient {
+  background-attachment: scroll !important;
+  will-change: auto !important;
+}
+body.is-dashboard-mode #modalLoginForm {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+}
+body.is-dashboard-mode #modalLoginForm .modal-sheet-panel {
+  transform: translate3d(-50%, 100%, 0) !important;
+  animation: none !important;
+  transition: none !important;
+}
+</style>
 </head>
 <body class="is-login-mode antialiased">
 
@@ -1331,10 +1372,12 @@ body::after{bottom:0;top:auto;height:env(safe-area-inset-bottom,0px)}
 
     <form onsubmit="handleAdminLoginSubmit(event)" class="space-y-3">
       <input type="hidden" id="loginEmail" value="admin@alinaroh.id" />
-      <div>
+      <div class="relative">
         <input type="password" id="loginPassword" required placeholder="MASUKKAN KATA SANDI"
           onfocus="syncLoginKeyboardLift()"
-          class="password-dot-small w-full h-[48px] px-4 rounded-[12px] bg-white border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand" />
+          class="password-dot-small w-full h-[48px] px-4 pr-11 rounded-[12px] bg-white border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand" />
+        <button type="button" id="toggleBendaharaPassword" aria-label="Tampilkan password"
+          class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">Lihat</button>
       </div>
 
       <div id="loginErrorBox" class="hidden flex items-center gap-2 text-xs font-medium text-rose-600 bg-rose-50 border border-rose-200 px-3.5 py-2.5 rounded-[14px]">
@@ -4450,6 +4493,86 @@ runSplashToLoginHeroTransition=function(splash){
     anim(svg,hilang,{duration:180}).onfinish=selesai;
   };
 };
+</script>
+
+<script id="bendahara-login-modal-refinement-js">
+(() => {
+  const root = document.documentElement;
+  const modal = document.getElementById('modalLoginForm');
+  if (!modal) return;
+  const toggle = document.getElementById('toggleBendaharaPassword');
+  const password = document.getElementById('loginPassword');
+  toggle?.addEventListener('click', () => {
+    if (!password) return;
+    const visible = password.type === 'password';
+    password.type = visible ? 'text' : 'password';
+    toggle.textContent = visible ? 'Sembunyi' : 'Lihat';
+    toggle.setAttribute('aria-label', visible ? 'Sembunyikan password' : 'Tampilkan password');
+  });
+  let savedScrollY = 0;
+  let locked = false;
+  let unlockTimer = null;
+  function lockBackground() {
+    clearTimeout(unlockTimer);
+    if (locked) return;
+    savedScrollY = window.scrollY || window.pageYOffset || 0;
+    root.classList.add('bendahara-modal-locked');
+    document.body.style.top = '-' + savedScrollY + 'px';
+    locked = true;
+  }
+  function unlockBackground() {
+    clearTimeout(unlockTimer);
+    if (!locked) return;
+    root.classList.remove('bendahara-modal-locked');
+    document.body.style.top = '';
+    locked = false;
+    window.scrollTo(0, savedScrollY);
+    root.style.setProperty('--keyboard-lift', '0px');
+  }
+  const observer = new MutationObserver(() => {
+    if (modal.classList.contains('is-open')) lockBackground();
+    else unlockTimer = setTimeout(unlockBackground, 460);
+  });
+  observer.observe(modal, { attributes:true, attributeFilter:['class'] });
+  modal.addEventListener('touchmove', event => {
+    if (event.target === modal) event.preventDefault();
+  }, { passive:false });
+  if (modal.classList.contains('is-open')) lockBackground();
+})();
+</script>
+
+
+<script id="bendahara-dashboard-static-transition-js">
+(() => {
+  const body = document.body;
+  const root = document.documentElement;
+  if (!body) return;
+  const settleDashboard = () => {
+    if (!body.classList.contains('is-dashboard-mode')) return;
+    root.style.setProperty('--keyboard-lift', '0px', 'important');
+    body.style.setProperty('--keyboard-lift', '0px', 'important');
+    const loginScreen = document.querySelector('.login-screen-gradient');
+    if (loginScreen) {
+      [loginScreen, ...loginScreen.querySelectorAll('*')].forEach((node) => {
+        node.style.setProperty('animation', 'none', 'important');
+        node.style.setProperty('transition', 'none', 'important');
+        node.style.setProperty('transform', 'none', 'important');
+        node.style.setProperty('translate', 'none', 'important');
+      });
+    }
+    const modal = document.getElementById('modalLoginForm');
+    if (modal) {
+      modal.classList.remove('is-open', 'is-closing');
+      modal.setAttribute('aria-hidden', 'true');
+      modal.style.setProperty('animation', 'none', 'important');
+      modal.style.setProperty('transition', 'none', 'important');
+      modal.style.setProperty('transform', 'none', 'important');
+    }
+  };
+  const observer = new MutationObserver(settleDashboard);
+  observer.observe(body, { attributes: true, attributeFilter: ['class'] });
+  settleDashboard();
+})();
 </script>
 </body>
 </html>
