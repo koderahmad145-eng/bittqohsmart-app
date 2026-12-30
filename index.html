@@ -1238,36 +1238,7 @@ html.bendahara-modal-locked body { position:fixed!important; left:0!important; r
 </style>
 
 
-<style id="bendahara-dashboard-static-transition">
-/* Begitu dashboard aktif, hentikan seluruh gerak sisa layar login dan popup. */
-body.is-dashboard-mode { --keyboard-lift: 0px !important; }
-body.is-dashboard-mode .login-screen-gradient,
-body.is-dashboard-mode .login-screen-gradient *,
-body.is-dashboard-mode .login-center-stage,
-body.is-dashboard-mode .login-center-art-img {
-  animation: none !important;
-  transition: none !important;
-  transform: none !important;
-  translate: none !important;
-}
-body.is-dashboard-mode .login-screen-gradient {
-  background-attachment: scroll !important;
-  will-change: auto !important;
-}
-body.is-dashboard-mode #modalLoginForm {
-  opacity: 0 !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-  animation: none !important;
-  transition: none !important;
-  transform: none !important;
-}
-body.is-dashboard-mode #modalLoginForm .modal-sheet-panel {
-  transform: translate3d(-50%, 100%, 0) !important;
-  animation: none !important;
-  transition: none !important;
-}
-</style>
+
 </head>
 <body class="is-login-mode antialiased">
 
@@ -4523,10 +4494,13 @@ runSplashToLoginHeroTransition=function(splash){
   function unlockBackground() {
     clearTimeout(unlockTimer);
     if (!locked) return;
+    const enteringDashboard = document.body.classList.contains('is-dashboard-mode');
     root.classList.remove('bendahara-modal-locked');
     document.body.style.top = '';
     locked = false;
-    window.scrollTo(0, savedScrollY);
+    // Jangan pulihkan posisi scroll halaman login saat dashboard mulai tampil.
+    // Pemulihan posisi hanya berlaku ketika popup ditutup tanpa berpindah halaman.
+    if (!enteringDashboard) window.scrollTo({ top: savedScrollY, left: 0, behavior: 'instant' });
     root.style.setProperty('--keyboard-lift', '0px');
   }
   const observer = new MutationObserver(() => {
@@ -4542,37 +4516,7 @@ runSplashToLoginHeroTransition=function(splash){
 </script>
 
 
-<script id="bendahara-dashboard-static-transition-js">
-(() => {
-  const body = document.body;
-  const root = document.documentElement;
-  if (!body) return;
-  const settleDashboard = () => {
-    if (!body.classList.contains('is-dashboard-mode')) return;
-    root.style.setProperty('--keyboard-lift', '0px', 'important');
-    body.style.setProperty('--keyboard-lift', '0px', 'important');
-    const loginScreen = document.querySelector('.login-screen-gradient');
-    if (loginScreen) {
-      [loginScreen, ...loginScreen.querySelectorAll('*')].forEach((node) => {
-        node.style.setProperty('animation', 'none', 'important');
-        node.style.setProperty('transition', 'none', 'important');
-        node.style.setProperty('transform', 'none', 'important');
-        node.style.setProperty('translate', 'none', 'important');
-      });
-    }
-    const modal = document.getElementById('modalLoginForm');
-    if (modal) {
-      modal.classList.remove('is-open', 'is-closing');
-      modal.setAttribute('aria-hidden', 'true');
-      modal.style.setProperty('animation', 'none', 'important');
-      modal.style.setProperty('transition', 'none', 'important');
-      modal.style.setProperty('transform', 'none', 'important');
-    }
-  };
-  const observer = new MutationObserver(settleDashboard);
-  observer.observe(body, { attributes: true, attributeFilter: ['class'] });
-  settleDashboard();
-})();
-</script>
+
 </body>
 </html>
+
