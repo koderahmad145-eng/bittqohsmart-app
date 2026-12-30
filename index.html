@@ -4401,6 +4401,29 @@ function salinHalaman(){
     maxHeight:batas.height+'px',
     boxSizing:'border-box'
   });
+
+  // Kunci juga geometri konten login yang masih memakai unit dvh.
+  // Setelah body berganti ke mode dashboard, selector login-mode tidak lagi
+  // berlaku pada salinan; unit dvh dapat berubah saat keyboard iOS menutup.
+  const loginAsli=asli.querySelector('.login-screen-gradient');
+  const loginSalinan=salinan.querySelector('.login-screen-gradient');
+  if(loginAsli&&loginSalinan){
+    const tinggiLogin=Math.round(loginAsli.getBoundingClientRect().height);
+    Object.assign(loginSalinan.style,{
+      height:tinggiLogin+'px',
+      minHeight:tinggiLogin+'px',
+      maxHeight:tinggiLogin+'px',
+      flex:'0 0 '+tinggiLogin+'px'
+    });
+    const artAsli=loginAsli.querySelector('.login-center-art-img');
+    const artSalinan=loginSalinan.querySelector('.login-center-art-img');
+    if(artAsli&&artSalinan){
+      const gayaArt=getComputedStyle(artAsli);
+      artSalinan.style.maxHeight=gayaArt.maxHeight;
+      artSalinan.style.height=gayaArt.height;
+      artSalinan.style.width=gayaArt.width;
+    }
+  }
   salinan.querySelectorAll('.login-stagger-item').forEach(el=>el.classList.remove('login-stagger-item','login-stagger-pending','login-stagger-scale-in','login-stagger-slide-up','login-stagger-slide-down'));
   const gulir=[...asli.querySelectorAll('.dash-scroll-area,.isi-gulir')].map(el=>el.scrollTop);
   asli.after(salinan); /* diletakkan sesudah yang asli supaya getElementById tetap memilih yang asli */
