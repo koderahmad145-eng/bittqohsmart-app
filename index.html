@@ -4383,8 +4383,21 @@ const KURVA_HALUS='cubic-bezier(.32,.72,0,1)';
 /* salinan halaman lama, dipakai sebagai latar selama geseran */
 function salinHalaman(){
   const asli=document.getElementById('appShell');
+  const batas=asli.getBoundingClientRect();
   const salinan=asli.cloneNode(true);
   salinan.classList.add('ghost-halaman');
+  // Bekukan geometri halaman lama tepat pada posisi visual saat transisi dimulai.
+  // Ini mencegah perubahan tinggi visual viewport (mis. saat keyboard iOS menutup)
+  // membuat halaman login ikut bergeser ke atas selama dashboard masuk.
+  Object.assign(salinan.style,{
+    top:batas.top+'px',
+    left:'50%',
+    width:batas.width+'px',
+    height:batas.height+'px',
+    minHeight:batas.height+'px',
+    maxHeight:batas.height+'px',
+    boxSizing:'border-box'
+  });
   salinan.querySelectorAll('.login-stagger-item').forEach(el=>el.classList.remove('login-stagger-item','login-stagger-pending','login-stagger-scale-in','login-stagger-slide-up','login-stagger-slide-down'));
   const gulir=[...asli.querySelectorAll('.dash-scroll-area,.isi-gulir')].map(el=>el.scrollTop);
   asli.after(salinan); /* diletakkan sesudah yang asli supaya getElementById tetap memilih yang asli */
