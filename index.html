@@ -4389,8 +4389,11 @@ function salinHalaman(){
   // Bekukan geometri halaman lama tepat pada posisi visual saat transisi dimulai.
   // Ini mencegah perubahan tinggi visual viewport (mis. saat keyboard iOS menutup)
   // membuat halaman login ikut bergeser ke atas selama dashboard masuk.
+  // Aturan CSS .ghost-halaman memakai top:0!important, sehingga nilai top
+  // biasa tidak menang. Tetapkan top dengan prioritas penting agar salinan
+  // benar-benar tetap pada koordinat visual asalnya dan tidak tampak terangkat.
+  salinan.style.setProperty('top',batas.top+'px','important');
   Object.assign(salinan.style,{
-    top:batas.top+'px',
     left:'50%',
     width:batas.width+'px',
     height:batas.height+'px',
