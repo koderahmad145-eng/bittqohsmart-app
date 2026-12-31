@@ -1252,6 +1252,37 @@ html.bendahara-modal-locked body { position:fixed!important; left:0!important; r
 
 
 
+
+
+<!-- Penyelarasan gerak bottom-sheet login: satu kurva dan satu durasi utama. -->
+<style id="login-motion-smoothing">
+#modalLoginForm {
+  transition: opacity .45s cubic-bezier(.22, 1, .36, 1) !important;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+#modalLoginForm .modal-sheet-panel {
+  transform: translate3d(-50%, calc(100% + var(--keyboard-lift, 0px)), 0);
+  transition: transform .45s cubic-bezier(.32, .72, 0, 1) !important;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+#modalLoginForm.is-open .modal-sheet-panel {
+  transform: translate3d(-50%, calc(-1 * var(--keyboard-lift, 0px)), 0);
+}
+#modalLoginForm.is-closing .modal-sheet-panel {
+  transform: translate3d(-50%, calc(100% + var(--keyboard-lift, 0px)), 0);
+  transition: transform .36s cubic-bezier(.22, 1, .36, 1) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  #modalLoginForm,
+  #modalLoginForm .modal-sheet-panel,
+  #modalLoginForm.is-closing .modal-sheet-panel {
+    transition-duration: .01ms !important;
+  }
+}
+</style>
 </head>
 <body class="is-login-mode antialiased">
 
@@ -2369,11 +2400,17 @@ function openModal(id) {
     el.classList.add('is-open');
     refreshIcons();
     if (id === 'modalLoginForm') {
+      // Fokuskan input setelah gerakan bottom-sheet selesai agar keyboard
+      // tidak mengubah viewport ketika panel masih berada dalam transisi.
       setTimeout(() => {
-        const pwdInput = document.getElementById('loginPassword');
-        if (pwdInput) pwdInput.focus({ preventScroll: true });
-        syncLoginKeyboardLift();
-      }, 460);
+        if (!el.classList.contains('is-open')) return;
+        requestAnimationFrame(() => {
+          if (!el.classList.contains('is-open')) return;
+          const pwdInput = document.getElementById('loginPassword');
+          if (pwdInput) pwdInput.focus({ preventScroll: true });
+          syncLoginKeyboardLift();
+        });
+      }, 520);
     }
   }
 }
