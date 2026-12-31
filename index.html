@@ -2310,6 +2310,20 @@ function getEnrichedSantriRows() {
   });
 }
 
+/* Supabase membatasi 1000 baris per permintaan, jadi data diambil bertahap. */
+async function ambilSemuaBaris(tabel, kolom, urut, naik) {
+  const hasil = [];
+  for (let dari = 0; ; dari += 1000) {
+    const { data, error } = await supabaseClient.from(tabel).select(kolom)
+      .order(urut, { ascending: naik }).order('id', { ascending: true }).range(dari, dari + 999);
+    if (error) return { data: null, error };
+    hasil.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  // Transaksi baru di tengah pengambilan bisa menggeser halaman; buang baris yang terulang.
+  return { data: [...new Map(hasil.map(r => [r.id, r])).values()], error: null };
+}
+
 async function refreshAllBittoqohData() {
   const persistedCoupons = loadKuponsFromCache();
   state.kuponList = normalizeCouponList([...persistedCoupons, ...state.kuponList]);
@@ -2325,9 +2339,9 @@ async function refreshAllBittoqohData() {
 
   try {
     const [santriRes, dompetRes, mutasiRes] = await Promise.all([
-      supabaseClient.from('santri').select('id, nis, nama, kamar, kelas, wali, hp, aktif').order('nis', { ascending: true }),
-      supabaseClient.from('bittoqoh_dompet').select('id, nis, saldo, "totalTopUp", "totalKeluar", no_wali, updated_at').order('nis', { ascending: true }),
-      supabaseClient.from('bittoqoh_mutasi').select('id, nis, jenis, nominal, keterangan, sumber_toko, created_at').order('created_at', { ascending: false })
+      ambilSemuaBaris('santri', 'id, nis, nama, kamar, kelas, wali, hp, aktif', 'nis', true),
+      ambilSemuaBaris('bittoqoh_dompet', 'id, nis, saldo, "totalTopUp", "totalKeluar", no_wali, updated_at', 'nis', true),
+      ambilSemuaBaris('bittoqoh_mutasi', 'id, nis, jenis, nominal, keterangan, sumber_toko, created_at', 'created_at', false)
     ]);
 
     if (!santriRes.error && Array.isArray(santriRes.data) && santriRes.data.length) {
