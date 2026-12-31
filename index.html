@@ -1244,10 +1244,8 @@ body::after{bottom:0;top:auto;height:env(safe-area-inset-bottom,0px)}
 <style id="bendahara-login-modal-refinement">
 html.bendahara-modal-locked, html.bendahara-modal-locked body { overflow:hidden!important; overscroll-behavior:none!important; }
 html.bendahara-modal-locked body { position:fixed!important; left:0!important; right:0!important; width:100%!important; }
-#modalLoginForm { touch-action:none!important; overscroll-behavior:none!important; transition:opacity .45s cubic-bezier(.22,1,.36,1)!important; }
-#modalLoginForm .modal-sheet-panel { transition:transform .5s cubic-bezier(.32,.72,0,1)!important; will-change:transform; }
-#modalLoginForm.is-closing .modal-sheet-panel { transition:transform .42s cubic-bezier(.32,.72,0,1)!important; }
-#modalLoginForm .modal-sheet-panel { touch-action:pan-y; }
+#modalLoginForm { touch-action:none!important; overscroll-behavior:none!important; }
+#modalLoginForm .modal-sheet-panel { will-change:transform; touch-action:pan-y; }
 </style>
 
 
@@ -2389,8 +2387,11 @@ function lockLoginScreenLayout() {
 function openModal(id) {
   const el = document.getElementById(id);
   if (el) {
-    if (el.style.display === 'none') { el.style.display = ''; void el.offsetWidth; }
+    // Batalkan penutupan tertunda agar percobaan buka ulang tidak bertabrakan
+    // dengan cleanup dari siklus popup sebelumnya.
+    clearTimeout(el._modalCloseTimer);
     el.classList.remove('is-closing');
+    if (el.style.display === 'none') { el.style.display = ''; void el.offsetWidth; }
     if (id === 'modalLoginForm') {
       document.body.classList.add('is-login-locked');
       lockLoginScreenLayout();
@@ -2400,9 +2401,9 @@ function openModal(id) {
     el.classList.add('is-open');
     refreshIcons();
     if (id === 'modalLoginForm') {
-      // Fokuskan input setelah gerakan bottom-sheet selesai agar keyboard
-      // tidak mengubah viewport ketika panel masih berada dalam transisi.
-      setTimeout(() => {
+      clearTimeout(el._loginFocusTimer);
+      // Fokus setelah panel selesai bergerak agar keyboard tidak menggeser viewport.
+      el._loginFocusTimer = setTimeout(() => {
         if (!el.classList.contains('is-open')) return;
         requestAnimationFrame(() => {
           if (!el.classList.contains('is-open')) return;
@@ -2419,8 +2420,9 @@ function closeModal(id, instant = false) {
   const el = document.getElementById(id);
   if (!el) return;
 
+  clearTimeout(el._modalCloseTimer);
   if (id === 'modalLoginForm') {
-    document.body.classList.remove('is-login-locked');
+    clearTimeout(el._loginFocusTimer);
     const pwdInput = document.getElementById('loginPassword');
     if (pwdInput) pwdInput.blur();
     resetLoginModalInputs();
@@ -2428,16 +2430,21 @@ function closeModal(id, instant = false) {
 
   if (instant) {
     el.classList.remove('is-open', 'is-closing');
+    if (id === 'modalLoginForm') document.body.classList.remove('is-login-locked');
     lockLoginScreenLayout();
     return;
   }
 
+  // Pertahankan kunci background selama sheet turun; lepaskan setelah transisi.
   el.classList.add('is-closing');
   el.classList.remove('is-open');
   lockLoginScreenLayout();
-  setTimeout(() => {
+  const closeDuration = id === 'modalLoginForm' ? 360 : 440;
+  el._modalCloseTimer = setTimeout(() => {
+    if (el.classList.contains('is-open')) return;
     el.classList.remove('is-closing');
-  }, 360);
+    if (id === 'modalLoginForm') document.body.classList.remove('is-login-locked');
+  }, closeDuration);
 }
 
 function setLoginError(msg) {
