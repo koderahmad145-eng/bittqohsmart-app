@@ -1261,7 +1261,7 @@ html.bendahara-modal-locked body { position:fixed!important; left:0!important; r
 }
 #modalLoginForm .modal-sheet-panel {
   transform: translate3d(-50%, calc(100% + var(--keyboard-lift, 0px)), 0);
-  transition: transform .45s cubic-bezier(.32, .72, 0, 1) !important;
+  transition: transform .5s cubic-bezier(.32, .72, 0, 1) !important;
   will-change: transform;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
@@ -1271,7 +1271,7 @@ html.bendahara-modal-locked body { position:fixed!important; left:0!important; r
 }
 #modalLoginForm.is-closing .modal-sheet-panel {
   transform: translate3d(-50%, calc(100% + var(--keyboard-lift, 0px)), 0);
-  transition: transform .36s cubic-bezier(.22, 1, .36, 1) !important;
+  transition: transform .42s cubic-bezier(.32, .72, 0, 1) !important;
 }
 @media (prefers-reduced-motion: reduce) {
   #modalLoginForm,
@@ -1279,6 +1279,30 @@ html.bendahara-modal-locked body { position:fixed!important; left:0!important; r
   #modalLoginForm.is-closing .modal-sheet-panel {
     transition-duration: .01ms !important;
   }
+}
+</style>
+<style id="btq-login-background-lock">
+html.btq-login-locked,
+html.btq-login-locked body {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+html.btq-login-locked body {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  height: var(--btq-login-lock-height, 100dvh) !important;
+}
+html.btq-login-locked #appShell {
+  height: var(--btq-login-lock-height, 100dvh) !important;
+  min-height: var(--btq-login-lock-height, 100dvh) !important;
+  max-height: var(--btq-login-lock-height, 100dvh) !important;
+}
+html.btq-login-locked #smoothScrollRoot {
+  overflow: hidden !important;
+  touch-action: none !important;
 }
 </style>
 </head>
@@ -2385,11 +2409,27 @@ function lockLoginScreenLayout() {
   if (moduleContainer) moduleContainer.scrollTop = 0;
 }
 
+function lockBendaharaLoginBackground() {
+  const root = document.documentElement;
+  root.style.setProperty('--btq-login-lock-height', `${window.innerHeight}px`);
+  root.classList.add('btq-login-locked');
+  document.body.classList.add('is-login-locked');
+}
+
+function unlockBendaharaLoginBackground() {
+  document.documentElement.classList.remove('btq-login-locked');
+  document.documentElement.style.removeProperty('--btq-login-lock-height');
+  document.body.classList.remove('is-login-locked');
+  document.documentElement.style.setProperty('--keyboard-lift', '0px');
+}
+
 function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
+  clearTimeout(el._btqUnlockTimer);
   el.classList.remove('is-closing');
   if (id === 'modalLoginForm') {
+    lockBendaharaLoginBackground();
     setSavedBendaharaEmail(getSavedBendaharaEmail());
     resetLoginModalInputs();
   }
@@ -2400,6 +2440,7 @@ function openModal(id) {
 function closeModal(id, instant = false) {
   const el = document.getElementById(id);
   if (!el) return;
+  clearTimeout(el._btqUnlockTimer);
   if (id === 'modalLoginForm') {
     const pwdInput = document.getElementById('loginPassword');
     if (pwdInput) pwdInput.blur();
@@ -2407,13 +2448,16 @@ function closeModal(id, instant = false) {
   }
   if (instant) {
     el.classList.remove('is-open', 'is-closing');
+    if (id === 'modalLoginForm') unlockBendaharaLoginBackground();
     return;
   }
   el.classList.add('is-closing');
   el.classList.remove('is-open');
-  const closeDuration = id === 'modalLoginForm' ? 360 : 440;
-  setTimeout(() => {
-    if (!el.classList.contains('is-open')) el.classList.remove('is-closing');
+  const closeDuration = id === 'modalLoginForm' ? 420 : 440;
+  el._btqUnlockTimer = setTimeout(() => {
+    if (el.classList.contains('is-open')) return;
+    el.classList.remove('is-closing');
+    if (id === 'modalLoginForm') unlockBendaharaLoginBackground();
   }, closeDuration);
 }
 
@@ -4554,38 +4598,21 @@ runSplashToLoginHeroTransition=function(splash){
     toggle.textContent = visible ? 'Sembunyi' : 'Lihat';
     toggle.setAttribute('aria-label', visible ? 'Sembunyikan password' : 'Tampilkan password');
   });
-  let savedScrollY = 0;
-  let locked = false;
-  let unlockTimer = null;
-  function lockBackground() {
-    clearTimeout(unlockTimer);
-    if (locked) return;
-    savedScrollY = window.scrollY || window.pageYOffset || 0;
-    root.classList.add('bendahara-modal-locked');
-    document.body.style.top = '-' + savedScrollY + 'px';
-    locked = true;
-  }
-  function unlockBackground() {
-    clearTimeout(unlockTimer);
-    if (!locked) return;
-    const enteringDashboard = document.body.classList.contains('is-dashboard-mode');
-    root.classList.remove('bendahara-modal-locked');
-    document.body.style.top = '';
-    locked = false;
-    // Jangan pulihkan posisi scroll halaman login saat dashboard mulai tampil.
-    // Pemulihan posisi hanya berlaku ketika popup ditutup tanpa berpindah halaman.
-    if (!enteringDashboard) window.scrollTo({ top: savedScrollY, left: 0, behavior: 'instant' });
-    root.style.setProperty('--keyboard-lift', '0px');
-  }
-  const observer = new MutationObserver(() => {
-    if (modal.classList.contains('is-open')) lockBackground();
-    else unlockTimer = setTimeout(unlockBackground, 460);
-  });
-  observer.observe(modal, { attributes:true, attributeFilter:['class'] });
+  // Kunci latar dilakukan sinkron oleh openModal/closeModal agar tidak
+  // menunggu MutationObserver setelah browser mulai menggeser viewport.
   modal.addEventListener('touchmove', event => {
     if (event.target === modal) event.preventDefault();
   }, { passive:false });
-  if (modal.classList.contains('is-open')) lockBackground();
+  if (/iP(hone|ad|od)/.test(navigator.userAgent)) {
+    modal.querySelectorAll('input').forEach(input => {
+      input.addEventListener('touchend', event => {
+        if (document.activeElement === input) return;
+        event.preventDefault();
+        input.focus({ preventScroll: true });
+      }, { passive:false });
+    });
+  }
+  if (modal.classList.contains('is-open')) lockBendaharaLoginBackground();
 })();
 </script>
 
