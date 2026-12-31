@@ -901,30 +901,13 @@ body::after {
   transform: translate3d(0, calc(100% + var(--keyboard-lift, 0px)), 0);
 }
 
-#modalLoginForm { transition: opacity .42s ease; }
-#modalLoginForm .modal-sheet-panel {
-  position: fixed;
-  left: 50%;
-  bottom: 0;
-  width: 100%;
-  max-width: 460px;
-  padding: 12px 22px calc(28px + env(safe-area-inset-bottom, 0px));
-  margin-bottom: 0;
-  max-height: 85dvh;
-  transform: translate3d(-50%, calc(100% + var(--keyboard-lift, 0px)), 0);
-  transition: transform 0.45s cubic-bezier(.32, .72, 0, 1);
-  will-change: transform;
-}
+
+
 @media (min-width: 768px) {
-  #modalLoginForm .modal-sheet-panel { max-width: 540px; }
+  
 }
-#modalLoginForm.is-open .modal-sheet-panel {
-  transform: translate3d(-50%, calc(-1 * var(--keyboard-lift, 0px)), 0);
-}
-#modalLoginForm.is-closing .modal-sheet-panel {
-  transform: translate3d(-50%, calc(100% + var(--keyboard-lift, 0px)), 0);
-  transition: transform 0.36s var(--smooth-ease);
-}
+
+
 
 .center-popup-backdrop {
   position: fixed;
@@ -1203,9 +1186,9 @@ input[type="password"].password-dot-small::placeholder {
 /* ===== PEMBARUAN ===== */
 :root { --login-stagger-dur: .7s; }
 #stackSlideOverlay { transition: transform .7s cubic-bezier(.32,.72,0,1); will-change: transform; }
-#modalLoginForm .modal-sheet-panel { overflow: visible; max-height: none; transition: transform .55s cubic-bezier(.32,.72,0,1); backface-visibility: hidden; }
-#modalLoginForm .modal-sheet-panel::after { content: ''; position: absolute; left: 0; right: 0; top: calc(100% - 1px); height: 100vh; background: #FFF; }
-#modalLoginForm.is-closing .modal-sheet-panel { transition: transform .45s cubic-bezier(.32,.72,0,1); }
+
+
+
 *:has(> .dash-scroll-area) { background: linear-gradient(var(--brand-mint) 270px, #ECEDEF 270px) !important; }
 .dash-card, .balance-card { border: 1px solid rgba(15,23,42,.06); box-shadow: 0 2px 10px rgba(15,23,42,.09); }
 .dash-module-tile { padding: 4px 0; gap: 4px; }
@@ -1221,13 +1204,43 @@ body::before{top:0;bottom:auto;height:env(safe-area-inset-top,0px)}
 body::after{bottom:0;top:auto;height:env(safe-area-inset-bottom,0px)}
 .modal-backdrop-clean,.center-popup-backdrop,.login-intip-backdrop,.santri-idcard-backdrop,#loadingBackdropOverlay{top:env(safe-area-inset-top,0px)!important;bottom:env(safe-area-inset-bottom,0px)!important}
 .modal-backdrop-clean,.login-intip-backdrop,.santri-idcard-backdrop{background:rgba(15,23,42,.62)!important;-webkit-backdrop-filter:blur(2px)!important;backdrop-filter:blur(2px)!important}
-#modalLoginForm{transition:opacity .42s ease!important}
+
 .login-screen-gradient::before{background:linear-gradient(180deg,#FFF 0,#FFF calc(env(safe-area-inset-top,0px) + 8px),rgba(255,255,255,0) 22%,rgba(255,255,255,0) 76%,rgba(255,255,255,.7) 90%,#FFF 100%)!important}
 .login-bottom-sheet-card{background:linear-gradient(180deg,rgba(255,255,255,.9) 0%,#FFF 28%)!important}
 #appShell.ghost-halaman{position:fixed!important;top:0;left:50%;transform:translateX(-50%)!important;pointer-events:none}
 #appShell.ghost-halaman *,#appShell.baru-masuk *{animation:none!important;transition:none!important}
 </style>
 
+<style id="login-popup">
+#modalLoginForm .modal-sheet-panel {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  width: 100%;
+  max-width: 460px;
+  padding: 12px 22px calc(28px + env(safe-area-inset-bottom, 0px));
+  margin-bottom: 0;
+  max-height: 85dvh;
+  transform: translate3d(-50%, calc(100% + var(--keyboard-lift, 0px)), 0);
+  transition: transform 0.45s cubic-bezier(.32, .72, 0, 1);
+  will-change: transform;
+}
+@media (min-width: 768px) {
+  #modalLoginForm .modal-sheet-panel { max-width: 540px; }
+}
+#modalLoginForm.is-open .modal-sheet-panel {
+  transform: translate3d(-50%, calc(-1 * var(--keyboard-lift, 0px)), 0);
+}
+#modalLoginForm.is-closing .modal-sheet-panel {
+  transform: translate3d(-50%, calc(100% + var(--keyboard-lift, 0px)), 0);
+  transition: transform 0.36s var(--smooth-ease);
+}
+
+#modalLoginForm .modal-sheet-panel{overflow:visible!important;max-height:none!important;margin-bottom:0!important;backface-visibility:hidden}
+#modalLoginForm .modal-sheet-panel::after{content:'';position:absolute;left:0;right:0;top:calc(100% - 1px);height:100vh;background:#FFF}
+#modalLoginForm.is-open .modal-sheet-panel{transform:translate3d(-50%,calc(-1 * var(--keyboard-lift,0px)),0)!important}
+#modalLoginForm.is-closing .modal-sheet-panel{transform:translate3d(-50%,calc(100% + var(--keyboard-lift,0px)),0)!important}
+</style>
 <style id="bendahara-login-modal-refinement">
 html.bendahara-modal-locked, html.bendahara-modal-locked body { overflow:hidden!important; overscroll-behavior:none!important; }
 html.bendahara-modal-locked body { position:fixed!important; left:0!important; right:0!important; width:100%!important; }
