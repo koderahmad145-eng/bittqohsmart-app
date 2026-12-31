@@ -1999,7 +1999,14 @@ function syncLoginKeyboardLift() {
   // iOS dapat menggeser dokumen ketika input pertama kali menerima fokus
   // atau ketika tombol Selesai pada keyboard ditekan. Kembalikan hanya
   // posisi scroll halaman login; jangan mengubah ukuran maupun animasi popup.
-  if (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop) {
+  // Pertahankan penguncian dokumen pada setiap perubahan viewport iOS,
+  // termasuk saat iCloud Keychain/autofill mengambil alih fokus input.
+  const root = document.documentElement;
+  if (!root.classList.contains('btq-login-locked')) {
+    lockBendaharaLoginBackground();
+  }
+  if (window.scrollY || window.pageYOffset || root.scrollTop || document.body.scrollTop) {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     lockLoginScreenLayout();
   }
 }
@@ -2054,10 +2061,20 @@ function syncLoginKeyboardLift() {
   try { history.pushState({ bittoqohLocked: true }, '', location.href); } catch (e) {}
 
   if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', syncLoginKeyboardLift);
-    window.visualViewport.addEventListener('scroll', () => {
+    const keepLoginBackgroundLocked = () => {
+      const modal = document.getElementById('modalLoginForm');
+      if (!modal || (!modal.classList.contains('is-open') && !modal.classList.contains('is-closing'))) return;
+      if (!document.documentElement.classList.contains('btq-login-locked')) {
+        lockBendaharaLoginBackground();
+      }
       syncLoginKeyboardLift();
-    });
+      // iOS can pan the visual viewport when an autofill suggestion is chosen.
+      if (window.scrollY || window.pageYOffset) {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      }
+    };
+    window.visualViewport.addEventListener('resize', keepLoginBackgroundLocked);
+    window.visualViewport.addEventListener('scroll', keepLoginBackgroundLocked);
   }
   window.addEventListener('resize', syncLoginKeyboardLift);
 })();
