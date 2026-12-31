@@ -1996,8 +1996,12 @@ function syncLoginKeyboardLift() {
   } else {
     document.documentElement.style.setProperty('--keyboard-lift', '0px');
   }
-  // Biarkan viewport menyesuaikan keyboard tanpa memaksa layout/scroll
-  // halaman login dihitung ulang pada setiap event visualViewport.
+  // iOS dapat menggeser dokumen ketika input pertama kali menerima fokus
+  // atau ketika tombol Selesai pada keyboard ditekan. Kembalikan hanya
+  // posisi scroll halaman login; jangan mengubah ukuran maupun animasi popup.
+  if (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop) {
+    lockLoginScreenLayout();
+  }
 }
 
 (function initLoginViewportLock() {
