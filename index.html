@@ -1296,9 +1296,9 @@ html.btq-login-locked body {
   height: var(--btq-login-lock-height, 100dvh) !important;
 }
 html.btq-login-locked #appShell {
-  height: var(--btq-login-lock-height, 100dvh) !important;
-  min-height: var(--btq-login-lock-height, 100dvh) !important;
-  max-height: var(--btq-login-lock-height, 100dvh) !important;
+  height: var(--btq-login-shell-height, var(--btq-login-lock-height, 100dvh)) !important;
+  min-height: var(--btq-login-shell-height, var(--btq-login-lock-height, 100dvh)) !important;
+  max-height: var(--btq-login-shell-height, var(--btq-login-lock-height, 100dvh)) !important;
 }
 html.btq-login-locked #smoothScrollRoot {
   overflow: hidden !important;
@@ -2432,7 +2432,13 @@ function lockLoginScreenLayout() {
 
 function lockBendaharaLoginBackground() {
   const root = document.documentElement;
-  root.style.setProperty('--btq-login-lock-height', `${window.innerHeight}px`);
+  const shell = document.getElementById('appShell');
+  // Samakan dengan Inaroh: bekukan tinggi viewport dan tinggi aktual appShell
+  // sebelum body menjadi fixed, agar iOS AutoFill/Biometrics tidak menggeser latar.
+  if (!root.classList.contains('btq-login-locked')) {
+    root.style.setProperty('--btq-login-lock-height', `${window.innerHeight}px`);
+    if (shell) root.style.setProperty('--btq-login-shell-height', `${shell.getBoundingClientRect().height}px`);
+  }
   root.classList.add('btq-login-locked');
   document.body.classList.add('is-login-locked');
 }
@@ -2440,6 +2446,7 @@ function lockBendaharaLoginBackground() {
 function unlockBendaharaLoginBackground() {
   document.documentElement.classList.remove('btq-login-locked');
   document.documentElement.style.removeProperty('--btq-login-lock-height');
+  document.documentElement.style.removeProperty('--btq-login-shell-height');
   document.body.classList.remove('is-login-locked');
   document.documentElement.style.setProperty('--keyboard-lift', '0px');
 }
@@ -2457,6 +2464,26 @@ function openModal(id) {
   el.classList.add('is-open');
   refreshIcons();
 }
+
+// iOS: fokus input tanpa meminta browser menggulir halaman login.
+// Pola ini mengikuti penanganan input pada Inaroh Smart.
+(function bindBendaharaIOSInputFocus() {
+  const modal = document.getElementById('modalLoginForm');
+  if (!modal || !/iP(hone|ad|od)/.test(navigator.userAgent)) return;
+  modal.querySelectorAll('input').forEach(input => {
+    if (input.dataset.btqPreventScrollBound === '1') return;
+    input.dataset.btqPreventScrollBound = '1';
+    input.addEventListener('touchend', event => {
+      if (document.activeElement === input) return;
+      event.preventDefault();
+      input.style.transform = 'translateY(-2000px)';
+      input.focus({ preventScroll: true });
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        input.style.transform = '';
+      }));
+    }, { passive: false });
+  });
+})();
 
 function closeModal(id, instant = false) {
   const el = document.getElementById(id);
