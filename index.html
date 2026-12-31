@@ -2002,9 +2002,6 @@ function syncLoginKeyboardLift() {
   // Pertahankan penguncian dokumen pada setiap perubahan viewport iOS,
   // termasuk saat iCloud Keychain/autofill mengambil alih fokus input.
   const root = document.documentElement;
-  if (!root.classList.contains('btq-login-locked')) {
-    lockBendaharaLoginBackground();
-  }
   if (window.scrollY || window.pageYOffset || root.scrollTop || document.body.scrollTop) {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     lockLoginScreenLayout();
@@ -2064,9 +2061,6 @@ function syncLoginKeyboardLift() {
     const keepLoginBackgroundLocked = () => {
       const modal = document.getElementById('modalLoginForm');
       if (!modal || (!modal.classList.contains('is-open') && !modal.classList.contains('is-closing'))) return;
-      if (!document.documentElement.classList.contains('btq-login-locked')) {
-        lockBendaharaLoginBackground();
-      }
       syncLoginKeyboardLift();
       // iOS can pan the visual viewport when an autofill suggestion is chosen.
       if (window.scrollY || window.pageYOffset) {
@@ -2451,13 +2445,42 @@ function unlockBendaharaLoginBackground() {
   document.documentElement.style.setProperty('--keyboard-lift', '0px');
 }
 
+/* Samakan dengan Inaroh: status popup menjadi pemicu lock/unlock latar. */
+(function observeBendaharaLoginModal() {
+  const root = document.documentElement;
+  const modal = document.getElementById('modalLoginForm');
+  if (!modal) return;
+
+  let unlockTimer = null;
+
+  const syncBackgroundLock = () => {
+    if (modal.classList.contains('is-open')) {
+      clearTimeout(unlockTimer);
+      lockBendaharaLoginBackground();
+    } else {
+      clearTimeout(unlockTimer);
+      unlockTimer = setTimeout(() => {
+        if (!modal.classList.contains('is-open')) {
+          unlockBendaharaLoginBackground();
+        }
+      }, 450);
+    }
+  };
+
+  new MutationObserver(syncBackgroundLock).observe(modal, {
+    attributes: true,
+    attributeFilter: ['class']
+  });
+
+  if (modal.classList.contains('is-open')) syncBackgroundLock();
+})();
+
 function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
   clearTimeout(el._btqUnlockTimer);
   el.classList.remove('is-closing');
   if (id === 'modalLoginForm') {
-    lockBendaharaLoginBackground();
     setSavedBendaharaEmail(getSavedBendaharaEmail());
     resetLoginModalInputs();
   }
@@ -2496,7 +2519,6 @@ function closeModal(id, instant = false) {
   }
   if (instant) {
     el.classList.remove('is-open', 'is-closing');
-    if (id === 'modalLoginForm') unlockBendaharaLoginBackground();
     return;
   }
   el.classList.add('is-closing');
@@ -2505,7 +2527,6 @@ function closeModal(id, instant = false) {
   el._btqUnlockTimer = setTimeout(() => {
     if (el.classList.contains('is-open')) return;
     el.classList.remove('is-closing');
-    if (id === 'modalLoginForm') unlockBendaharaLoginBackground();
   }, closeDuration);
 }
 
@@ -4660,7 +4681,6 @@ runSplashToLoginHeroTransition=function(splash){
       }, { passive:false });
     });
   }
-  if (modal.classList.contains('is-open')) lockBendaharaLoginBackground();
 })();
 </script>
 
