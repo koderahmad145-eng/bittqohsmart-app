@@ -385,8 +385,6 @@ button {
 body.is-login-locked .login-screen-gradient,
 body.is-login-locked .login-center-stage,
 body.is-login-locked .login-center-art-img {
-  position: relative;
-  transform: translate3d(0, 0, 0) !important;
   touch-action: none !important;
   overscroll-behavior: none !important;
   pointer-events: none;
@@ -567,8 +565,7 @@ html, body, body.is-login-mode {
 body.is-login-mode #appShell,
 body.is-login-mode #smoothScrollRoot,
 body.is-login-mode #moduleContainer,
-body.is-login-mode .login-screen-gradient,
-body.is-login-locked {
+body.is-login-mode .login-screen-gradient {
   height: var(--app-h, 100dvh) !important;
   max-height: var(--app-h, 100dvh) !important;
 }
@@ -1242,8 +1239,6 @@ body::after{bottom:0;top:auto;height:env(safe-area-inset-bottom,0px)}
 #modalLoginForm.is-closing .modal-sheet-panel{transform:translate3d(-50%,calc(100% + var(--keyboard-lift,0px)),0)!important}
 </style>
 <style id="bendahara-login-modal-refinement">
-html.bendahara-modal-locked, html.bendahara-modal-locked body { overflow:hidden!important; overscroll-behavior:none!important; }
-html.bendahara-modal-locked body { position:fixed!important; left:0!important; right:0!important; width:100%!important; }
 #modalLoginForm { touch-action:none!important; overscroll-behavior:none!important; }
 #modalLoginForm .modal-sheet-panel { will-change:transform; touch-action:pan-y; }
 </style>
@@ -1411,7 +1406,6 @@ html.btq-login-locked #smoothScrollRoot {
       <input type="hidden" id="loginEmail" value="admin@alinaroh.id" />
       <div class="relative">
         <input type="password" id="loginPassword" required placeholder="MASUKKAN KATA SANDI"
-          onfocus="syncLoginKeyboardLift()"
           class="password-dot-small w-full h-[48px] px-4 pr-11 rounded-[12px] bg-white border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand" />
         <button type="button" id="toggleBendaharaPassword" aria-label="Tampilkan password"
           class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">Lihat</button>
@@ -1983,34 +1977,17 @@ function setAktivitasSubTab(tab) {
 /* ==================== KUNCI BACKGROUND LOGIN & POSISI KOTAK PUTIH DI ATAS KEYBOARD ==================== */
 function syncLoginKeyboardLift() {
   const modal = document.getElementById('modalLoginForm');
-  if (!modal || (!modal.classList.contains('is-open') && !modal.classList.contains('is-closing'))) {
-    document.documentElement.style.setProperty('--keyboard-lift', '0px');
-    return;
-  }
   const vv = window.visualViewport;
-  if (vv) {
-    const visibleBottom = vv.height + vv.offsetTop;
-    const lift = Math.max(0, Math.round(window.innerHeight - visibleBottom));
-    const lama = parseFloat(document.documentElement.style.getPropertyValue('--keyboard-lift')) || 0;
-    if (lift === 0 || Math.abs(lift - lama) > 24) document.documentElement.style.setProperty('--keyboard-lift', `${lift}px`);
-  } else {
-    document.documentElement.style.setProperty('--keyboard-lift', '0px');
-  }
-  // iOS dapat menggeser dokumen ketika input pertama kali menerima fokus
-  // atau ketika tombol Selesai pada keyboard ditekan. Kembalikan hanya
-  // posisi scroll halaman login; jangan mengubah ukuran maupun animasi popup.
-  // Pertahankan penguncian dokumen pada setiap perubahan viewport iOS,
-  // termasuk saat iCloud Keychain/autofill mengambil alih fokus input.
-  const root = document.documentElement;
-  if (window.scrollY || window.pageYOffset || root.scrollTop || document.body.scrollTop) {
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    lockLoginScreenLayout();
-  }
+  const lift = vv && modal && modal.classList.contains('is-open')
+    ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+  const lama = parseFloat(document.documentElement.style.getPropertyValue('--keyboard-lift')) || 0;
+  if (lift === 0 || Math.abs(lift - lama) > 24) document.documentElement.style.setProperty('--keyboard-lift', `${lift}px`);
 }
 
 (function initLoginViewportLock() {
   let lebar = 0;
   const kunciTinggi = () => {
+    if (document.documentElement.classList.contains('btq-login-locked')) return;
     const mengetik = document.activeElement && document.activeElement.id === 'loginPassword';
     if (mengetik && window.innerWidth === lebar) return;
     lebar = window.innerWidth;
@@ -2020,8 +1997,7 @@ function syncLoginKeyboardLift() {
   window.addEventListener('resize', kunciTinggi);
   const preventBgScroll = (e) => {
     if (!state.user) {
-      const inInputOrPanel = e.target.closest && e.target.closest('#modalLoginForm form, .modal-sheet-panel input');
-      if (!inInputOrPanel) e.preventDefault();
+      e.preventDefault();
     }
   };
   document.addEventListener('touchmove', preventBgScroll, { passive: false });
@@ -2058,19 +2034,15 @@ function syncLoginKeyboardLift() {
   try { history.pushState({ bittoqohLocked: true }, '', location.href); } catch (e) {}
 
   if (window.visualViewport) {
-    const keepLoginBackgroundLocked = () => {
-      const modal = document.getElementById('modalLoginForm');
-      if (!modal || (!modal.classList.contains('is-open') && !modal.classList.contains('is-closing'))) return;
-      syncLoginKeyboardLift();
-      // iOS can pan the visual viewport when an autofill suggestion is chosen.
-      if (window.scrollY || window.pageYOffset) {
-        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-      }
+    let jedaViewport = null;
+    const ikuti = () => {
+      if (document.documentElement.classList.contains('btq-login-locked') && window.scrollY) window.scrollTo(0, 0);
+      clearTimeout(jedaViewport);
+      jedaViewport = setTimeout(syncLoginKeyboardLift, 60);
     };
-    window.visualViewport.addEventListener('resize', keepLoginBackgroundLocked);
-    window.visualViewport.addEventListener('scroll', keepLoginBackgroundLocked);
+    window.visualViewport.addEventListener('resize', ikuti);
+    window.visualViewport.addEventListener('scroll', ikuti);
   }
-  window.addEventListener('resize', syncLoginKeyboardLift);
 })();
 
 /* ==================== LOGO ATAS & STAGGERED LOGIN ENTRANCE ==================== */
@@ -2629,7 +2601,6 @@ async function handleAdminLoginSubmit(e) {
   // Lepaskan kunci posisi body dari popup sebelum dashboard mulai masuk.
   // Jika dibiarkan aktif selama transisi, posisi body yang sempat dibuat fixed
   // dapat membuat viewport terlihat terangkat pada perangkat mobile.
-  document.documentElement.classList.remove('bendahara-modal-locked');
   document.body.style.top = '';
   window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 
@@ -4668,7 +4639,7 @@ runSplashToLoginHeroTransition=function(splash){
   });
   // Penguncian latar dipicu oleh MutationObserver saat kelas popup berubah.
   modal.addEventListener('touchmove', event => {
-    if (event.target === modal) event.preventDefault();
+    event.preventDefault();
   }, { passive:false });
   if (/iP(hone|ad|od)/.test(navigator.userAgent)) {
     modal.querySelectorAll('input').forEach(input => {
