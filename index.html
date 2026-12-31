@@ -1972,7 +1972,8 @@ function syncLoginKeyboardLift() {
   } else {
     document.documentElement.style.setProperty('--keyboard-lift', '0px');
   }
-  lockLoginScreenLayout();
+  // Biarkan viewport menyesuaikan keyboard tanpa memaksa layout/scroll
+  // halaman login dihitung ulang pada setiap event visualViewport.
 }
 
 (function initLoginViewportLock() {
@@ -2386,64 +2387,33 @@ function lockLoginScreenLayout() {
 
 function openModal(id) {
   const el = document.getElementById(id);
-  if (el) {
-    // Batalkan penutupan tertunda agar percobaan buka ulang tidak bertabrakan
-    // dengan cleanup dari siklus popup sebelumnya.
-    clearTimeout(el._modalCloseTimer);
-    el.classList.remove('is-closing');
-    if (el.style.display === 'none') { el.style.display = ''; void el.offsetWidth; }
-    if (id === 'modalLoginForm') {
-      document.body.classList.add('is-login-locked');
-      lockLoginScreenLayout();
-      setSavedBendaharaEmail(getSavedBendaharaEmail());
-      resetLoginModalInputs();
-    }
-    el.classList.add('is-open');
-    refreshIcons();
-    if (id === 'modalLoginForm') {
-      clearTimeout(el._loginFocusTimer);
-      // Fokus setelah panel selesai bergerak agar keyboard tidak menggeser viewport.
-      el._loginFocusTimer = setTimeout(() => {
-        if (!el.classList.contains('is-open')) return;
-        requestAnimationFrame(() => {
-          if (!el.classList.contains('is-open')) return;
-          const pwdInput = document.getElementById('loginPassword');
-          if (pwdInput) pwdInput.focus({ preventScroll: true });
-          syncLoginKeyboardLift();
-        });
-      }, 520);
-    }
+  if (!el) return;
+  el.classList.remove('is-closing');
+  if (id === 'modalLoginForm') {
+    setSavedBendaharaEmail(getSavedBendaharaEmail());
+    resetLoginModalInputs();
   }
+  el.classList.add('is-open');
+  refreshIcons();
 }
 
 function closeModal(id, instant = false) {
   const el = document.getElementById(id);
   if (!el) return;
-
-  clearTimeout(el._modalCloseTimer);
   if (id === 'modalLoginForm') {
-    clearTimeout(el._loginFocusTimer);
     const pwdInput = document.getElementById('loginPassword');
     if (pwdInput) pwdInput.blur();
     resetLoginModalInputs();
   }
-
   if (instant) {
     el.classList.remove('is-open', 'is-closing');
-    if (id === 'modalLoginForm') document.body.classList.remove('is-login-locked');
-    lockLoginScreenLayout();
     return;
   }
-
-  // Pertahankan kunci background selama sheet turun; lepaskan setelah transisi.
   el.classList.add('is-closing');
   el.classList.remove('is-open');
-  lockLoginScreenLayout();
   const closeDuration = id === 'modalLoginForm' ? 360 : 440;
-  el._modalCloseTimer = setTimeout(() => {
-    if (el.classList.contains('is-open')) return;
-    el.classList.remove('is-closing');
-    if (id === 'modalLoginForm') document.body.classList.remove('is-login-locked');
+  setTimeout(() => {
+    if (!el.classList.contains('is-open')) el.classList.remove('is-closing');
   }, closeDuration);
 }
 
