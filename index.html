@@ -3504,46 +3504,50 @@ function renderSaldoDanMutasiPage(container) {
   runFullPageShimmer(document.getElementById('saldoSubListContainer'), renderSaldoListOnly);
 }
 
-async function segarkanDompet(nis) {
-  if (!supabaseClient) return true;
+/* Simpan nomor WA wali saja. Saldo tidak pernah ikut dikirim dari layar. */
+async function simpanNoWaliDompet(nis, noWali) {
+  if (!supabaseClient) return { ok: false, error: 'LAYANAN DATA TIDAK TERMUAT.' };
   try {
     const { data, error } = await supabaseClient.from('bittoqoh_dompet')
-      .select('id, nis, saldo, "totalTopUp", "totalKeluar", no_wali, updated_at').ilike('nis', nis).maybeSingle();
-    if (error) return false;
-    const kunci = String(nis).trim().toLowerCase();
-    state.dompetList = state.dompetList.filter(d => String(d.nis || '').trim().toLowerCase() !== kunci);
-    if (data) state.dompetList.push(data);
-    return true;
-  } catch (e) { return false; }
+      .update({ no_wali: String(noWali || '') }).eq('nis', nis).select('nis');
+    if (error || !data?.length) return { ok: false, error: error?.message || 'DOMPET SANTRI TIDAK DITEMUKAN.' };
+    return { ok: true };
+  } catch (e) { return { ok: false, error: 'GAGAL TERHUBUNG. PERIKSA INTERNET.' }; }
 }
 
-async function upsertDompetRecord(dompetObj) {
-  const cleanNis = String(dompetObj.nis).trim().toUpperCase();
-  const existing = state.dompetList.find(x => String(x.nis || '').trim().toLowerCase() === cleanNis.toLowerCase());
-  const payload = {
-    id: (existing && existing.id) || dompetObj.id || `DOMPET_${cleanNis}`,
-    nis: cleanNis,
-    saldo: Number(dompetObj.saldo || 0),
-    totalTopUp: Number(dompetObj.totalTopUp || 0),
-    totalKeluar: Number(dompetObj.totalKeluar || 0),
-    no_wali: String(dompetObj.no_wali || ''),
-    updated_at: new Date().toISOString()
-  };
+/* Saldo dan mutasi disimpan bersama oleh database. ID transaksi yang hasilnya
+   belum pasti dipakai lagi saat dicoba ulang, supaya tidak dihitung dua kali. */
+const transaksiBelumPasti = new Map();
 
-  const existIdx = state.dompetList.findIndex(x => String(x.nis || '').trim().toLowerCase() === cleanNis.toLowerCase());
-  if (existIdx >= 0) state.dompetList[existIdx] = payload;
-  else state.dompetList.push(payload);
+function buatIdTransaksi() {
+  const acak = new Uint32Array(2);
+  crypto.getRandomValues(acak);
+  return `TRX_${Date.now()}_${acak[0].toString(36)}${acak[1].toString(36)}`;
+}
 
-  if (!supabaseClient) return { ok: true };
-
-  const { error } = await supabaseClient
-    .from('bittoqoh_dompet')
-    .upsert(payload, { onConflict: 'nis' });
-
-  if (error) {
-    return { ok: false, error: error.message || 'GAGAL MENYIMPAN DOMPET KE SUPABASE.' };
+async function prosesTransaksiSaldo({ nis, jenis, nominal, keterangan, sumberToko }) {
+  if (!supabaseClient) return { ok: false, error: 'LAYANAN DATA TIDAK TERMUAT. PERIKSA INTERNET LALU BUKA ULANG.' };
+  const kunci = JSON.stringify([String(nis).toLowerCase(), jenis, nominal, keterangan, sumberToko]);
+  const id = transaksiBelumPasti.get(kunci) || buatIdTransaksi();
+  transaksiBelumPasti.set(kunci, id);
+  try {
+    const { data, error } = await supabaseClient.rpc('bittoqoh_transaksi', {
+      p_trx_id: id, p_nis: nis, p_jenis: jenis, p_nominal: nominal,
+      p_keterangan: keterangan, p_sumber_toko: sumberToko
+    });
+    if (error || !data) {
+      return { ok: false, error: 'TRANSAKSI BELUM DIPASTIKAN. PERIKSA INTERNET LALU TEKAN LAGI; TIDAK AKAN DIHITUNG DUA KALI.' };
+    }
+    transaksiBelumPasti.delete(kunci);
+    if (!data.ok) {
+      return { ok: false, error: data.kode === 'SALDO_KURANG'
+        ? `SALDO TIDAK MENCUKUPI. SALDO SAAT INI: ${formatRupiah(data.saldo)}.`
+        : (data.message || 'TRANSAKSI DITOLAK.') };
+    }
+    return { ok: true, id, saldo: Number(data.saldo || 0), mutasi: data.mutasi };
+  } catch (e) {
+    return { ok: false, error: 'TRANSAKSI BELUM DIPASTIKAN. PERIKSA INTERNET LALU TEKAN LAGI; TIDAK AKAN DIHITUNG DUA KALI.' };
   }
-  return { ok: true };
 }
 
 /* ==================== 5. TOP UP SALDO (SLIDE MODUL) ==================== */
@@ -3644,48 +3648,15 @@ async function handleTopUpSubmit() {
   const btn = document.getElementById('topupSubmitBtn');
   if (btn) btn.disabled = true;
 
-  if (!(await segarkanDompet(s.nis))) {
-    state.topupSubmitting = false;
-    if (btn) btn.disabled = false;
-    return showTopUpMsg('GAGAL MEMBACA SALDO TERBARU. PERIKSA INTERNET LALU COBA LAGI.', true);
-  }
-  const d = getDompetForSantri(s);
-  const saldoBaru = Number(d.saldo || 0) + nom;
-  const topUpBaru = Number(d.totalTopUp || 0) + nom;
-
-  const dompetSave = await upsertDompetRecord({
-    ...d,
-    nis: s.nis,
-    saldo: saldoBaru,
-    totalTopUp: topUpBaru,
-    totalKeluar: Number(d.totalKeluar || 0)
+  const hasil = await prosesTransaksiSaldo({
+    nis: s.nis, jenis: 'TOP_UP', nominal: nom, keterangan: ket, sumberToko: 'KANTIN'
   });
-
-  if (!dompetSave.ok) {
+  if (!hasil.ok) {
     state.topupSubmitting = false;
     if (btn) btn.disabled = false;
-    return showTopUpMsg(dompetSave.error, true);
+    return showTopUpMsg(hasil.error, true);
   }
-
-  const mutasiRow = {
-    id: 'TRX_' + Date.now(),
-    nis: s.nis,
-    jenis: 'TOP_UP',
-    nominal: nom,
-    keterangan: ket,
-    sumber_toko: 'KANTIN',
-    created_at: new Date().toISOString()
-  };
-
-  if (supabaseClient) {
-    const { error: mutasiErr } = await supabaseClient.from('bittoqoh_mutasi').insert(mutasiRow);
-    if (mutasiErr) {
-      state.topupSubmitting = false;
-      if (btn) btn.disabled = false;
-      return showTopUpMsg(mutasiErr.message || 'GAGAL MENCATAT MUTASI TOP UP.', true);
-    }
-  }
-  state.mutasiList.unshift(mutasiRow);
+  const saldoBaru = hasil.saldo;
 
   await refreshAllBittoqohData();
   resetTopUpModuleInputs();
@@ -3881,56 +3852,22 @@ async function handleKasirSubmit() {
   if (!tokoClean) return showKasirMsg('SUMBER TOKO WAJIB DIPILIH.', true);
 
   state.kasirSubmitting = true;
-  if (!(await segarkanDompet(s.nis))) {
-    state.kasirSubmitting = false;
-    return showKasirMsg('GAGAL MEMBACA SALDO TERBARU. PERIKSA INTERNET LALU COBA LAGI.', true);
-  }
-  const d = getDompetForSantri(s);
-  const saldoLama = Number(d.saldo || 0);
-  if (nom > saldoLama) state.kasirSubmitting = false;
-  if (nom > saldoLama) return showKasirMsg(`SALDO TIDAK MENCUKUPI. SALDO SAAT INI: ${formatRupiah(saldoLama)}.`, true);
-
-  state.kasirSubmitting = true;
   if (state.slideModuleKey === 'kasir_utama') renderSlideModuleBody('kasir_utama');
   else renderCurrentModule();
 
-  const noTransaksi = 'KPN-' + Date.now().toString().slice(-7) + '-' + Math.floor(10 + Math.random() * 89);
-  const trxId = 'TRX_' + Date.now();
-  const nowStr = new Date().toISOString();
-
-  const dompetSave = await upsertDompetRecord({
-    ...d,
-    nis: s.nis,
-    saldo: saldoLama - nom,
-    totalTopUp: Number(d.totalTopUp || 0),
-    totalKeluar: Number(d.totalKeluar || 0) + nom
+  const hasil = await prosesTransaksiSaldo({
+    nis: s.nis, jenis: 'KANTIN', nominal: nom, keterangan: ket, sumberToko: tokoClean
   });
-
-  if (!dompetSave.ok) {
+  if (!hasil.ok) {
     state.kasirSubmitting = false;
     if (state.slideModuleKey === 'kasir_utama') renderSlideModuleBody('kasir_utama');
-    return showKasirMsg(dompetSave.error, true);
+    else renderCurrentModule();
+    return showKasirMsg(hasil.error, true);
   }
 
-  const mutasiRow = {
-    id: trxId,
-    nis: s.nis,
-    jenis: 'KANTIN',
-    nominal: nom,
-    keterangan: ket,
-    sumber_toko: tokoClean,
-    created_at: nowStr
-  };
-
-  if (supabaseClient) {
-    const { error: mutasiErr } = await supabaseClient.from('bittoqoh_mutasi').insert(mutasiRow);
-    if (mutasiErr) {
-      state.kasirSubmitting = false;
-      if (state.slideModuleKey === 'kasir_utama') renderSlideModuleBody('kasir_utama');
-      return showKasirMsg(mutasiErr.message || 'GAGAL MENCATAT MUTASI KASIR.', true);
-    }
-  }
-  state.mutasiList.unshift(mutasiRow);
+  const noTransaksi = 'KPN-' + Date.now().toString().slice(-7) + '-' + Math.floor(10 + Math.random() * 89);
+  const trxId = hasil.id;
+  const nowStr = hasil.mutasi?.created_at || new Date().toISOString();
 
   const couponObj = {
     id: 'CPN_' + Date.now(),
@@ -4390,9 +4327,9 @@ async function sendWaliWhatsapp(santri, customHp) {
     : Boolean(state.waliSaveHpToDompet);
 
   if (shouldSave) {
-    const d = getDompetForSantri(santri);
-    await upsertDompetRecord({ ...d, nis: santri.nis, no_wali: intlPhone });
-    santri.hp = intlPhone;
+    const simpan = await simpanNoWaliDompet(santri.nis, intlPhone);
+    if (simpan.ok) santri.hp = intlPhone;
+    else console.error('Nomor WA wali gagal disimpan:', simpan.error);
     await refreshAllBittoqohData();
   }
 
