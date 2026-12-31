@@ -382,18 +382,6 @@ button {
   overscroll-behavior: none;
 }
 
-body.is-login-locked .login-screen-gradient,
-body.is-login-locked .login-center-stage,
-body.is-login-locked .login-center-art-img {
-  touch-action: none !important;
-  overscroll-behavior: none !important;
-  pointer-events: none;
-}
-body.is-login-locked .modal-backdrop-clean,
-body.is-login-locked .modal-sheet-panel {
-  pointer-events: auto;
-}
-
 .login-screen-gradient::before {
   content: '';
   position: absolute;
@@ -566,8 +554,8 @@ body.is-login-mode #appShell,
 body.is-login-mode #smoothScrollRoot,
 body.is-login-mode #moduleContainer,
 body.is-login-mode .login-screen-gradient {
-  height: var(--app-h, 100dvh) !important;
-  max-height: var(--app-h, 100dvh) !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
 }
 body.is-login-mode #appShell {
   overflow: hidden;
@@ -579,13 +567,6 @@ body.is-login-mode #smoothScrollRoot {
   display: flex;
   flex-direction: column;
 }
-body.is-login-locked {
-  overflow: hidden !important;
-  position: fixed !important;
-  inset: 0 !important;
-  width: 100% !important;
-}
-
 body::after {
   content: "";
   position: fixed;
@@ -1985,22 +1966,6 @@ function syncLoginKeyboardLift() {
 }
 
 (function initLoginViewportLock() {
-  let lebar = 0;
-  const kunciTinggi = () => {
-    if (document.documentElement.classList.contains('btq-login-locked')) return;
-    const mengetik = document.activeElement && document.activeElement.id === 'loginPassword';
-    if (mengetik && window.innerWidth === lebar) return;
-    lebar = window.innerWidth;
-    document.documentElement.style.setProperty('--app-h', `${window.innerHeight}px`);
-  };
-  kunciTinggi();
-  window.addEventListener('resize', kunciTinggi);
-  const preventBgScroll = (e) => {
-    if (!state.user) {
-      e.preventDefault();
-    }
-  };
-  document.addEventListener('touchmove', preventBgScroll, { passive: false });
 
   let edgeGestureStartX = 0;
   let edgeGestureStartY = 0;
@@ -2406,14 +2371,14 @@ function lockBendaharaLoginBackground() {
     if (shell) root.style.setProperty('--btq-login-shell-height', `${shell.getBoundingClientRect().height}px`);
   }
   root.classList.add('btq-login-locked');
-  document.body.classList.add('is-login-locked');
+
 }
 
 function unlockBendaharaLoginBackground() {
   document.documentElement.classList.remove('btq-login-locked');
   document.documentElement.style.removeProperty('--btq-login-lock-height');
   document.documentElement.style.removeProperty('--btq-login-shell-height');
-  document.body.classList.remove('is-login-locked');
+
   document.documentElement.style.setProperty('--keyboard-lift', '0px');
 }
 
@@ -2442,6 +2407,8 @@ function unlockBendaharaLoginBackground() {
     attributes: true,
     attributeFilter: ['class']
   });
+
+  modal.addEventListener('touchmove', event => event.preventDefault(), { passive: false });
 
   if (modal.classList.contains('is-open')) syncBackgroundLock();
 })();
@@ -2605,7 +2572,7 @@ async function handleAdminLoginSubmit(e) {
   window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 
   await geserMasukDasbor(() => {
-    document.body.classList.remove('is-login-locked');
+
     applySessionShell();
     renderCurrentModule({ animateCountUp: false });
   }, () => {
@@ -2702,7 +2669,7 @@ function applySessionShell() {
   if (!loggedIn) {
     document.body.classList.add('is-login-mode');
     document.body.classList.remove('is-dashboard-mode');
-    document.body.classList.remove('is-login-locked');
+
     document.documentElement.style.setProperty('--keyboard-lift', '0px');
     topHeader.classList.add('hidden');
     topHeader.classList.remove('is-scrolled');
@@ -2711,7 +2678,6 @@ function applySessionShell() {
     return;
   }
 
-  document.body.classList.remove('is-login-locked');
   document.documentElement.style.setProperty('--keyboard-lift', '0px');
   syncHeaderLogo();
   document.body.classList.remove('is-login-mode');
