@@ -2447,7 +2447,6 @@ function unlockBendaharaLoginBackground() {
 
 /* Samakan dengan Inaroh: status popup menjadi pemicu lock/unlock latar. */
 (function observeBendaharaLoginModal() {
-  const root = document.documentElement;
   const modal = document.getElementById('modalLoginForm');
   if (!modal) return;
 
@@ -4667,8 +4666,7 @@ runSplashToLoginHeroTransition=function(splash){
     toggle.textContent = visible ? 'Sembunyi' : 'Lihat';
     toggle.setAttribute('aria-label', visible ? 'Sembunyikan password' : 'Tampilkan password');
   });
-  // Kunci latar dilakukan sinkron oleh openModal/closeModal agar tidak
-  // menunggu MutationObserver setelah browser mulai menggeser viewport.
+  // Penguncian latar dipicu oleh MutationObserver saat kelas popup berubah.
   modal.addEventListener('touchmove', event => {
     if (event.target === modal) event.preventDefault();
   }, { passive:false });
