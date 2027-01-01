@@ -2310,6 +2310,86 @@ function getEnrichedSantriRows() {
   });
 }
 
+/* ==================== PENJAGA SESI ====================
+   Satu akun hanya aktif di satu perangkat. Selama aplikasi terbuka, tanda aktif
+   dikirim tiap menit; bila didiamkan terlalu lama, akun keluar sendiri. */
+const KUNCI_PERANGKAT = 'alin_perangkat_v1';
+let idPerangkatSementara = '';
+function ambilIdPerangkat() {
+  try {
+    let id = localStorage.getItem(KUNCI_PERANGKAT);
+    if (!id || id.length < 32) {
+      id = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(KUNCI_PERANGKAT, id);
+    }
+    return id;
+  } catch (_) {
+    idPerangkatSementara = idPerangkatSementara || Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
+    return idPerangkatSementara;
+  }
+}
+
+function buatPenjagaSesi({ batasMenit, denyut, saatBerakhir }) {
+  const batas = batasMenit * 60000;
+  let nomor = 0, aktif = false, sibuk = false, timer = 0, terakhir = 0;
+  function berhenti() { aktif = false; nomor++; sibuk = false; clearInterval(timer); }
+  function akhiri(pesan) { if (!aktif) return; berhenti(); saatBerakhir(pesan); }
+  async function periksa() {
+    if (!aktif) return;
+    if (Date.now() - terakhir >= batas) return akhiri(`Anda keluar otomatis karena aplikasi tidak dipakai ${batasMenit} menit. Silakan login kembali.`);
+    if (sibuk) return;
+    const ini = nomor;
+    sibuk = true;
+    try {
+      const hidup = await denyut();
+      if (ini === nomor && hidup === false) akhiri('Sesi Anda sudah berakhir atau akun ini dipakai di perangkat lain. Silakan login kembali.');
+    } catch (_) { /* internet putus: coba lagi pada denyut berikutnya */ }
+    finally { if (ini === nomor) sibuk = false; }
+  }
+  const catat = () => { if (!aktif) return; if (Date.now() - terakhir >= batas) periksa(); else terakhir = Date.now(); };
+  ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(n => window.addEventListener(n, catat, { capture: true, passive: true }));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') periksa(); });
+  return {
+    mulai() { berhenti(); aktif = true; terakhir = Date.now(); timer = setInterval(periksa, 60000); },
+    berhenti, akhiri, periksa
+  };
+}
+
+/* Pastikan akun ini tidak sedang aktif di perangkat lain. */
+async function klaimSesi() {
+  try {
+    const { data, error } = await supabaseClient.rpc('sesi_klaim', { p_perangkat: ambilIdPerangkat() });
+    if (error || !data) return { ok: false, putus: true, pesan: 'Gagal memeriksa sesi. Periksa internet lalu coba lagi.' };
+    if (data.ok) return { ok: true };
+    return { ok: false, pesan: data.kode === 'AKTIF_DI_TEMPAT_LAIN'
+      ? 'Akun ini sedang aktif di perangkat lain. Keluar dulu dari sana, atau tunggu 3 menit setelah aplikasinya ditutup.'
+      : 'Sesi Anda sudah berakhir. Silakan login kembali.' };
+  } catch (_) {
+    return { ok: false, putus: true, pesan: 'Gagal memeriksa sesi. Periksa internet lalu coba lagi.' };
+  }
+}
+
+async function denyutSesi() {
+  const { data, error } = await supabaseClient.rpc('sesi_denyut');
+  if (error) {
+    if (error.code === 'PGRST301' || error.code === 'PGRST303' || error.code === '42501') return false; // token mati
+    throw error;
+  }
+  return data === true;
+}
+
+const penjagaSesiBendahara = buatPenjagaSesi({
+  batasMenit: 30,
+  denyut: denyutSesi,
+  async saatBerakhir(pesan) {
+    if (!state.user) return;
+    document.querySelectorAll('.is-open').forEach(el => el.classList.remove('is-open'));
+    await confirmLogoutAdmin();
+    openModal('modalLoginForm');
+    setLoginError(pesan);
+  }
+});
+
 /* Supabase membatasi 1000 baris per permintaan, jadi data diambil bertahap. */
 async function ambilSemuaBaris(tabel, kolom, urut, naik) {
   const hasil = [];
@@ -2560,8 +2640,14 @@ async function handleAdminLoginSubmit(e) {
     // BTQ hanya boleh digunakan oleh akun Bendahara yang telah ditetapkan.
     const BTQ_BENDAHARA_UID = 'b20db121-d7d9-4738-8d8b-003dbe7c805a';
     if (data.user.id !== BTQ_BENDAHARA_UID) {
-      await supabaseClient.auth.signOut();
+      await supabaseClient.auth.signOut({ scope: 'local' });
       return batal('AKUN INI TIDAK MEMILIKI AKSES KE BITTOQOH.');
+    }
+
+    const klaim = await klaimSesi();
+    if (!klaim.ok) {
+      await supabaseClient.auth.signOut({ scope: 'local' });
+      return batal(klaim.pesan);
     }
 
     user = { id: data.user.id, email: data.user.email };
@@ -2574,6 +2660,7 @@ async function handleAdminLoginSubmit(e) {
   await minimal;
   clearTimeout(tampil);
   state.user = user;
+  penjagaSesiBendahara.mulai();
   state.loginSlideNext = false;
   state.currentPage = 'dashboard';
   const popup = document.getElementById('modalLoginForm');
@@ -2628,6 +2715,7 @@ function buatLapisanKeluar() {
 
 async function confirmLogoutAdmin() {
   if (!state.user) return;
+  penjagaSesiBendahara.berhenti();
   closePopupLogout();
   saveKuponsToCache(state.kuponList);
   resetAllTransientInputsAndModules();
@@ -2646,7 +2734,10 @@ async function confirmLogoutAdmin() {
   try {
     localStorage.removeItem(DEMO_SESSION_KEY);
     sessionStorage.clear();
-    if (supabaseClient) await supabaseClient.auth.signOut();
+    if (supabaseClient) {
+      await supabaseClient.rpc('sesi_lepas');
+      await supabaseClient.auth.signOut({ scope: 'local' });
+    }
   } catch (e) {}
 }
 
