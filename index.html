@@ -1304,6 +1304,15 @@ html.btq-login-locked #smoothScrollRoot {
   touch-action: none !important;
 }
 </style>
+<style id="logo-mengkilap">
+/* kilatan emas yang melewati tulisan logo, sama dengan layar pembuka */
+.kilap-sapu{animation:kilapSapu 4.2s ease-in-out infinite both}
+@keyframes kilapSapu{0%,14%{transform:translateX(0)}62%,100%{transform:translateX(1180px)}}
+.logo-kilap{position:relative;display:inline-flex;height:100%;max-width:100%}
+.logo-kilap>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.logo-kilap>img[style*="opacity: 0"]~svg,.logo-kilap>img[style*="display: none"]~svg{display:none}
+@media (prefers-reduced-motion:reduce){.kilap-sapu{animation:none;visibility:hidden}}
+</style>
 </head>
 <body class="is-login-mode antialiased">
 
@@ -1508,6 +1517,7 @@ const LOGO_SMART_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 20 12
 <g fill="url(#g)"><path d="M627 40C652 72 650 88 634 98C668 112 668 150 638 166H616C586 150 586 112 620 98C604 88 602 72 627 40Z"/></g>
 <g transform="translate(-20,-45)"><rect class="bq-logo-p" style="animation-delay:0.0s" x="772" y="506" width="28" height="28" rx="4" fill="url(#g)"/><rect class="bq-logo-p" style="animation-delay:0.25s" x="808" y="484" width="22" height="22" rx="4" fill="url(#o)"/><rect class="bq-logo-p" style="animation-delay:0.5s" x="806" y="526" width="18" height="18" rx="4" fill="url(#g)"/><rect class="bq-logo-p" style="animation-delay:0.75s" x="836" y="508" width="20" height="20" rx="4" fill="url(#g)"/><rect class="bq-logo-p" style="animation-delay:1.0s" x="774" y="474" width="18" height="18" rx="4" fill="url(#o)"/><rect class="bq-logo-p" style="animation-delay:1.25s" x="832" y="458" width="17" height="17" rx="4" fill="url(#g)"/><rect class="bq-logo-p" style="animation-delay:1.5s" x="800" y="446" width="13" height="13" rx="4" fill="url(#o)"/></g>
 <text x="627" y="858" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="190" fill="url(#g)" letter-spacing="4">INAROH</text>
+<clipPath id="logo-potong"><text x="627" y="858" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="190" letter-spacing="4">INAROH</text></clipPath><linearGradient id="logo-kilat"><stop offset="0" stop-color="#FFD24A" stop-opacity="0"/><stop offset=".35" stop-color="#F0B41E"/><stop offset=".5" stop-color="#FFE588"/><stop offset=".65" stop-color="#F0B41E"/><stop offset="1" stop-color="#FFD24A" stop-opacity="0"/></linearGradient><g clip-path="url(#logo-potong)"><g class="kilap-sapu"><rect x="-60" y="660" width="260" height="240" fill="url(#logo-kilat)" transform="skewX(-18) translate(215 0)"/></g></g>
 <rect x="312" y="892" width="630" height="104" rx="52" fill="url(#o)"/>
 <text x="627" y="970" text-anchor="middle" font-family="Poppins" font-weight="500" font-size="72" fill="#00401F" letter-spacing="34" dx="17">SMART</text>
 </svg>`;
@@ -2012,8 +2022,10 @@ function setAktivitasSubTab(tab) {
 })();
 
 /* ==================== LOGO ATAS & STAGGERED LOGIN ENTRANCE ==================== */
+let nomorLogo = 0;
 function getLogoBadgeHtml() {
-  if (LOGO_SMART_SVG) return LOGO_SMART_SVG;
+  // id dibuat unik: logo yang sama dipakai di halaman login dan header dasbor
+  if (LOGO_SMART_SVG) { const n = ++nomorLogo; return LOGO_SMART_SVG.replace(/logo-(potong|kilat)/g, `logo-$1-${n}`); }
   return `<span class="text-[12px] font-bold text-brand-dark tracking-tight uppercase">BITTOQOH</span>`;
 }
 
