@@ -2379,6 +2379,40 @@ async function denyutSesi() {
   return data === true;
 }
 
+/* ==================== PEMBARUAN OTOMATIS ====================
+   HP sering membuka aplikasi dari memori, jadi versi lama bisa terus dipakai.
+   Saat belum login, halaman dimuat ulang bila versi baru sudah tayang. */
+function buatPembaruVersi(bolehMuat) {
+  const KUNCI = 'alin_muat_ulang_v1';
+  let awal = '';
+  async function ambilTanda() {
+    const batal = new AbortController();
+    const batas = setTimeout(() => batal.abort(), 5000);
+    try {
+      const r = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store', signal: batal.signal });
+      return r.ok ? String(r.headers.get('etag') || '').replace(/^W\//, '') : '';
+    } catch (_) { return ''; }
+    finally { clearTimeout(batas); }
+  }
+  async function periksa() {
+    const kini = await ambilTanda();
+    if (!kini) return;
+    if (!awal) { awal = kini; return; }
+    if (kini === awal || !bolehMuat()) return;
+    try {
+      if (Date.now() - Number(sessionStorage.getItem(KUNCI) || 0) < 120000) return; // cegah muat ulang beruntun
+      sessionStorage.setItem(KUNCI, String(Date.now()));
+    } catch (_) {}
+    location.reload();
+  }
+  periksa();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') periksa(); });
+  window.addEventListener('pageshow', e => { if (e.persisted) periksa(); });
+  setInterval(() => { if (document.visibilityState === 'visible') periksa(); }, 300000);
+  return { periksa };
+}
+const pembaruVersi = buatPembaruVersi(() => !state.user && !state.isLoading);
+
 const penjagaSesiBendahara = buatPenjagaSesi({
   batasMenit: 30,
   denyut: denyutSesi,
@@ -2749,6 +2783,7 @@ function buatLapisanKeluar() {
 async function confirmLogoutAdmin() {
   if (!state.user) return;
   penjagaSesiBendahara.berhenti();
+  setTimeout(() => pembaruVersi.periksa(), 2500);
   closePopupLogout();
   saveKuponsToCache(state.kuponList);
   state.kuponList = loadKuponsFromCache();
