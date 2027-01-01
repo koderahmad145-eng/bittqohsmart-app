@@ -1267,6 +1267,8 @@ body::after{bottom:0;top:auto;height:env(safe-area-inset-bottom,0px)}
 .batang-grafik{transform-origin:left;transition:transform .78s cubic-bezier(.22,1,.36,1)}
 .sedang-muat .batang-grafik{transform:scaleX(0);transition:none}
 .slide-content-body,.module-scroll-area{position:relative}
+/* kilau bawaan Android di ujung daftar diganti pantulan */
+html.pantul-sendiri :is(.dash-scroll-area,.module-scroll-area,.slide-content-body){overscroll-behavior:none}
 /* ruang gulir ditambah setinggi keyboard, supaya isi terbawah tetap bisa dicapai tanpa menggeser halaman */
 html.keyboard-buka :is(.slide-content-body,.module-scroll-area){padding-bottom:calc(var(--tinggi-keyboard,0px) + 20px)!important}
 </style>
@@ -4825,6 +4827,57 @@ const Kibor=(()=>{
 function angkatPanelLogin(n){document.querySelector('#modalLoginForm .modal-sheet-panel')?.style.setProperty('--keyboard-lift',Math.round(n)+'px');}
 </script>
 
+<script id="pantulan-gulir">
+/* Pantulan di ujung atas dan bawah daftar. iPhone sudah punya bawaannya, jadi di sana ini hanya dipakai saat
+   keyboard terbuka. Yang digeser hanya daftarnya; header dan navigasi bawah tetap diam. */
+const Pantul=(()=>{
+  const WADAH='.dash-scroll-area,.module-scroll-area,.slide-content-body';
+  const tenang=matchMedia('(prefers-reduced-motion: reduce)');
+  let el=null,tarikan=0,anim=null,jari=false,lepasPada=0,laju=0,yLalu=0,tLalu=0,hitung=0;
+  const maks=e=>e.scrollHeight-e.clientHeight;
+  const karet=x=>{const h=el.clientHeight;return Math.sign(x)*(1-1/(Math.abs(x)*.55/h+1))*h;};
+  const balik=d=>{const h=el.clientHeight,a=Math.min(Math.abs(d),h*.9);return Math.sign(d)*h/.55*(1/(1-a/h)-1);};
+  const posisi=()=>{const t=getComputedStyle(el).transform;return t&&t!=='none'?new DOMMatrixReadOnly(t).m42:0;};
+  const putar=bingkai=>{const x=el;anim?.cancel();x.style.transform='';anim=x.animate(bingkai.k,bingkai.o);const a=anim;a.onfinish=()=>{if(anim===a)anim=null;};};
+  function pegang(daftar){
+    jari=true;
+    const baru=daftar&&daftar.matches(WADAH)?daftar:null;
+    if(el&&el!==baru){anim?.cancel();anim=null;el.style.transform='';}
+    el=baru;tarikan=0;
+    if(el&&anim){const d=posisi();anim.cancel();anim=null;if(Math.abs(d)>.5){tarikan=balik(d);el.style.transform=`translate3d(0,${d}px,0)`;}} // ditangkap saat masih memantul
+  }
+  /* true = gerakan jari dipakai untuk memantul, bukan menggulir */
+  function tarik(dy){
+    if(!el||!el.isConnected||tenang.matches)return false;
+    if(!tarikan&&!((dy>0&&el.scrollTop<=0)||(dy<0&&el.scrollTop>=maks(el)-1)))return false;
+    const lama=tarikan;tarikan+=dy;
+    if(lama&&Math.sign(lama)!==Math.sign(tarikan))tarikan=0;
+    el.style.transform=tarikan?`translate3d(0,${karet(tarikan).toFixed(2)}px,0)`:'';
+    return true;
+  }
+  function lepas(){
+    if(!jari)return;
+    jari=false;lepasPada=performance.now();hitung=0;laju=0;yLalu=el?el.scrollTop:0;tLalu=lepasPada;
+    if(!el||!tarikan)return;
+    const d=karet(tarikan);tarikan=0;
+    putar({k:[{transform:`translate3d(0,${d}px,0)`},{transform:'translate3d(0,0,0)'}],o:{duration:520,easing:'cubic-bezier(.2,.9,.25,1)'}});
+  }
+  /* daftar yang dilempar lalu sampai di ujung juga memantul sebentar */
+  if(!Kibor.ios)document.addEventListener('scroll',e=>{
+    if(e.target!==el||jari||!el||tenang.matches)return;
+    const t=performance.now(),y=el.scrollTop,dt=t-tLalu;
+    if(dt>0&&dt<80&&t-lepasPada<4000){laju=laju*.4+(y-yLalu)/dt*.6;hitung++;}else{laju=0;hitung=0;}
+    yLalu=y;tLalu=t;
+    const ujung=y<=0?1:y>=maks(el)-1?-1:0;
+    if(!ujung||hitung<3||Math.abs(laju)<.25||anim||Math.sign(laju)===ujung)return;
+    const jauh=Math.min(64,Math.abs(laju)*26)*ujung;hitung=0;
+    putar({k:[{transform:'translate3d(0,0,0)',easing:'cubic-bezier(.15,.7,.4,1)'},{transform:`translate3d(0,${jauh}px,0)`,offset:.28,easing:'cubic-bezier(.35,0,.2,1)'},{transform:'translate3d(0,0,0)'}],o:{duration:560}});
+  },{passive:true,capture:true});
+  if(!Kibor.ios)document.documentElement.classList.add('pantul-sendiri');
+  return{pegang,tarik,lepas};
+})();
+</script>
+
 <script id="kunci-layar-saat-mengetik">
 /* Saat keyboard terbuka, HP mengizinkan seluruh halaman digeser di balik keyboard sehingga header ikut naik.
    Di sini hanya daftar yang boleh digulir; selain itu halaman tetap di tempat. Berlaku di semua modul. */
@@ -4839,6 +4892,7 @@ function angkatPanelLogin(n){document.querySelector('#modalLoginForm .modal-shee
 
   function ukur(){
     if(!buka)return;
+    if(!milik(document.activeElement))return selesai(); // kolomnya sudah hilang karena pindah halaman
     const el=document.activeElement, kb=vk?vk.boundingRect.height:(vv?window.innerHeight-vv.height:0);
     const n=kb>80?Math.round(kb):0;
     akar.style.setProperty('--tinggi-keyboard',n+'px');akar.classList.toggle('keyboard-buka',n>0);
@@ -4877,18 +4931,24 @@ function angkatPanelLogin(n){document.querySelector('#modalLoginForm .modal-shee
 
   document.addEventListener('touchstart',e=>{
     pindah=false;
-    if(e.touches.length!==1){daftar=null;return;}
-    yAwal=yLalu=e.touches[0].clientY;xAwal=e.touches[0].clientX;daftar=penggulir(e.target);
+    if(buka&&!milik(document.activeElement))selesai();
+    if(e.touches.length!==1){daftar=null;Pantul.lepas();return;}
+    yAwal=yLalu=e.touches[0].clientY;xAwal=e.touches[0].clientX;daftar=penggulir(e.target);Pantul.pegang(daftar);
     if(vk&&milik(e.target))vk.overlaysContent=true;
   },{passive:true,capture:true});
   document.addEventListener('touchmove',e=>{
     if(e.touches.length!==1)return;
     const y=e.touches[0].clientY, dy=y-yLalu;yLalu=y;
     if(Math.abs(y-yAwal)>8||Math.abs(e.touches[0].clientX-xAwal)>8)pindah=true;
-    if(!buka||!e.cancelable||e.target.closest('#modalLoginForm'))return;
+    if(e.target.closest('#modalLoginForm'))return;
+    const mengetik=buka&&milik(document.activeElement);
+    const tegak=Math.abs(y-yAwal)>=Math.abs(e.touches[0].clientX-xAwal);
+    if((!Kibor.ios||(mengetik&&e.cancelable))&&tegak&&Pantul.tarik(dy)){if(e.cancelable)e.preventDefault();return;}
+    if(!mengetik||!e.cancelable)return;
     const mentok=!daftar||(dy>0&&daftar.scrollTop<=0)||(dy<0&&daftar.scrollTop+daftar.clientHeight>=daftar.scrollHeight-1);
     if(mentok)e.preventDefault();
   },{passive:false,capture:true});
+  ['touchend','touchcancel'].forEach(n=>document.addEventListener(n,e=>{if(!e.touches.length)Pantul.lepas();},{passive:true,capture:true}));
   /* iPhone: kolom diketuk tanpa membuat halaman terdorong ke atas */
   if(Kibor.ios)document.addEventListener('touchend',e=>{
     const el=e.target;
