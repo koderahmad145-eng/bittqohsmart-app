@@ -1991,12 +1991,6 @@ function syncLoginKeyboardLift() {
   document.addEventListener('touchend', () => { edgeGestureTracking = false; }, { passive: true, capture: true });
   document.addEventListener('touchcancel', () => { edgeGestureTracking = false; }, { passive: true, capture: true });
 
-  // Trap browser Back while logged in; app navigation remains available through its own buttons.
-  window.addEventListener('popstate', () => {
-    if (!state.user) return;
-    try { history.pushState({ bittoqohLocked: true }, '', location.href); } catch (e) {}
-  });
-  try { history.pushState({ bittoqohLocked: true }, '', location.href); } catch (e) {}
 
   if (window.visualViewport) {
     let jedaViewport = null;
@@ -4729,6 +4723,44 @@ runSplashToLoginHeroTransition=function(splash){
 
 
 
+<script id="tombol-kembali">
+/* ==================== TOMBOL KEMBALI HP ====================
+   Setiap pop-up/halaman yang terbuka = satu langkah kembali. Kembali menutup yang paling atas dulu;
+   di halaman utama barulah keluar. iPhone tidak memakai ini karena tidak punya tombol kembali. */
+function pasangTombolKembali(daftar){
+  if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))return;
+  let dalam=0,abaikan=false,antre=false;
+  const terbuka=()=>daftar.flatMap(l=>l.cari().map(el=>()=>l.tutup(el)));
+  const samakan=()=>{
+    antre=false;
+    if(abaikan)return;
+    const n=terbuka().length;
+    if(n>dalam){while(dalam<n)history.pushState({lapis:++dalam},'');}
+    else if(n<dalam){const mundur=dalam-n;dalam=n;abaikan=true;history.go(-mundur);}
+  };
+  const jadwal=()=>{if(!antre){antre=true;setTimeout(samakan,0);}};
+  window.addEventListener('popstate',e=>{
+    if(abaikan){abaikan=false;jadwal();return;}
+    dalam=Number(e.state&&e.state.lapis)||0;
+    for(let i=0,l=terbuka();i<12&&l.length>dalam;i++){l[0]();const b=terbuka();if(b.length>=l.length)break;l=b;}
+    jadwal();
+  });
+  new MutationObserver(jadwal).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','data-hal']});
+  jadwal();
+}
+(function(){
+  const semua=s=>[...document.querySelectorAll(s)];
+  const tutupLapis=el=>{el.classList.remove('is-open');setTimeout(()=>{if(!el.classList.contains('is-open')){el.classList.remove('is-visible');syncBottomNavVisibility();}},420);};
+  pasangTombolKembali([
+    {cari:()=>semua('#popupKonfirmasiLogout.is-open'),tutup:()=>closePopupLogout()},
+    {cari:()=>semua('.modal-backdrop-clean.is-open,.center-popup-backdrop.is-open:not(#popupKonfirmasiLogout)'),tutup:el=>{if(!state.isLoading)closeModal(el.id);}},
+    {cari:()=>semua('#layerSayaLevel2.is-open'),tutup:tutupLapis},
+    {cari:()=>semua('#layerSayaLevel1.is-open'),tutup:tutupLapis},
+    {cari:()=>semua('#dashModuleSlideLayer.is-slide-open'),tutup:()=>closeDashboardSlideModule()},
+    {cari:()=>state.user&&state.currentPage!=='dashboard'?[1]:[],tutup:()=>navigateTo('dashboard')}
+  ]);
+})();
+</script>
 </body>
 </html>
 
