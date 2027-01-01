@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Amiri:wght@400;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 
 <!-- TAILWIND CSS CDN -->
-<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script>
 tailwind.config = {
   theme: {
@@ -46,8 +46,8 @@ tailwind.config = {
 </script>
 
 <!-- LUCIDE ICONS, SUPABASE JS V2, QRCODE.JS, SHEETJS (XLSX), HTML5-QRCODE -->
-<script src="https://unpkg.com/lucide@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/lucide@1.98.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -2203,7 +2203,8 @@ function saveKuponsToCache(list) {
   const normalized = normalizeCouponList(list);
   state.kuponList = normalized;
   try {
-    const serialized = JSON.stringify(normalized);
+    // Kupon yang sudah ada di database tidak disimpan di HP.
+    const serialized = JSON.stringify(normalized.filter(k => !k.server));
     localStorage.setItem(KUPON_CACHE_KEY, serialized);
     localStorage.setItem(KUPON_BACKUP_KEY, serialized);
   } catch (e) {}
@@ -2404,10 +2405,34 @@ async function ambilSemuaBaris(tabel, kolom, urut, naik) {
   return { data: [...new Map(hasil.map(r => [r.id, r])).values()], error: null };
 }
 
+/* ==================== KUPON DI DATABASE ==================== */
+/* Kirim kupon lama dari HP ke database. Yang diterima dihapus dari HP;
+   yang tidak punya transaksi di database tetap disimpan di HP. */
+async function pindahkanKuponLama() {
+  const lokal = loadKuponsFromCache();
+  const kirim = lokal.filter(k => k.trxId).map(k => ({ trx_id: String(k.trxId), no_transaksi: k.noTransaksi, terpakai: Boolean(k.used) }));
+  if (!kirim.length) return lokal;
+  const { data, error } = await supabaseClient.rpc('bittoqoh_kupon_impor', { p_daftar: kirim });
+  if (error || !data?.ok) return lokal;
+  const diterima = new Set(data.diterima || []);
+  const sisa = lokal.filter(k => !diterima.has(String(k.trxId || '')));
+  const teks = JSON.stringify(sisa);
+  try { localStorage.setItem(KUPON_CACHE_KEY, teks); localStorage.setItem(KUPON_BACKUP_KEY, teks); } catch (e) {}
+  return sisa;
+}
+
+function bentukKupon(baris, mutasi) {
+  const s = state.santriList.find(x => String(x.nis || '').trim().toLowerCase() === String(mutasi.nis || '').trim().toLowerCase());
+  return {
+    id: baris.id, server: true, trxId: baris.trx_id, noTransaksi: baris.no_transaksi,
+    santri_id: s?.id || '', nis: mutasi.nis, nama: s?.nama || '-', kamar: s?.kamar || '-', aktif: s ? s.aktif !== false : false,
+    nominal: Number(mutasi.nominal || 0), keterangan: mutasi.keterangan || 'PEMBELIAN KANTIN', sumber_toko: mutasi.sumber_toko || '',
+    used: Boolean(baris.terpakai), timestamp: mutasi.created_at || baris.created_at
+  };
+}
+
 async function refreshAllBittoqohData() {
-  const persistedCoupons = loadKuponsFromCache();
-  state.kuponList = normalizeCouponList([...persistedCoupons, ...state.kuponList]);
-  saveKuponsToCache(state.kuponList);
+  if (!supabaseClient) saveKuponsToCache(loadKuponsFromCache());
 
   if (!supabaseClient) {
     state.santriList = [...FALLBACK_SANTRI];
@@ -2418,10 +2443,12 @@ async function refreshAllBittoqohData() {
   }
 
   try {
-    const [santriRes, dompetRes, mutasiRes] = await Promise.all([
+    const sisaLokal = await pindahkanKuponLama();
+    const [santriRes, dompetRes, mutasiRes, kuponRes] = await Promise.all([
       ambilSemuaBaris('santri', 'id, nis, nama, kamar, kelas, wali, hp, aktif', 'nis', true),
       ambilSemuaBaris('bittoqoh_dompet', 'id, nis, saldo, "totalTopUp", "totalKeluar", no_wali, updated_at', 'nis', true),
-      ambilSemuaBaris('bittoqoh_mutasi', 'id, nis, jenis, nominal, keterangan, sumber_toko, created_at', 'created_at', false)
+      ambilSemuaBaris('bittoqoh_mutasi', 'id, nis, jenis, nominal, keterangan, sumber_toko, created_at', 'created_at', false),
+      ambilSemuaBaris('bittoqoh_kupon', 'id, trx_id, no_transaksi, terpakai, created_at', 'created_at', false)
     ]);
 
     if (!santriRes.error && Array.isArray(santriRes.data) && santriRes.data.length) {
@@ -2434,6 +2461,12 @@ async function refreshAllBittoqohData() {
 
     if (!mutasiRes.error && Array.isArray(mutasiRes.data)) {
       state.mutasiList = mutasiRes.data;
+    }
+
+    if (!kuponRes.error && !mutasiRes.error) {
+      const mutasiById = new Map(state.mutasiList.map(m => [m.id, m]));
+      const dariServer = kuponRes.data.filter(k => mutasiById.has(k.trx_id)).map(k => bentukKupon(k, mutasiById.get(k.trx_id)));
+      state.kuponList = normalizeCouponList([...dariServer, ...sisaLokal]);
     }
   } catch (err) {
     console.error('Gagal mengambil data:', err);
@@ -2718,6 +2751,8 @@ async function confirmLogoutAdmin() {
   penjagaSesiBendahara.berhenti();
   closePopupLogout();
   saveKuponsToCache(state.kuponList);
+  state.kuponList = loadKuponsFromCache();
+  state.kasirLastCoupon = null;
   resetAllTransientInputsAndModules();
   geserKeluarDasbor(() => {
     closeDashboardSlideModuleImmediate();
@@ -2896,10 +2931,7 @@ function isMainDashboardFourModule(key) {
 
 function openDashboardSlideModule(key) {
   if (!SLIDE_MODULES[key]) return;
-  if (key === 'kupon') {
-    state.kuponList = loadKuponsFromCache();
-    syncKuponsWithSantriIdentity();
-  }
+  if (key === 'kupon') syncKuponsWithSantriIdentity();
   if (moduleSlideCloseTimer) clearTimeout(moduleSlideCloseTimer);
   if (state.slideModuleKey && state.slideModuleKey !== key) {
     resetModuleInputsByKey(state.slideModuleKey);
@@ -3649,7 +3681,7 @@ async function prosesTransaksiSaldo({ nis, jenis, nominal, keterangan, sumberTok
         ? `SALDO TIDAK MENCUKUPI. SALDO SAAT INI: ${formatRupiah(data.saldo)}.`
         : (data.message || 'TRANSAKSI DITOLAK.') };
     }
-    return { ok: true, id, saldo: Number(data.saldo || 0), mutasi: data.mutasi };
+    return { ok: true, id, saldo: Number(data.saldo || 0), mutasi: data.mutasi, kupon: data.kupon };
   } catch (e) {
     return { ok: false, error: 'TRANSAKSI BELUM DIPASTIKAN. PERIKSA INTERNET LALU TEKAN LAGI; TIDAK AKAN DIHITUNG DUA KALI.' };
   }
@@ -3970,25 +4002,7 @@ async function handleKasirSubmit() {
     return showKasirMsg(hasil.error, true);
   }
 
-  const noTransaksi = 'KPN-' + Date.now().toString().slice(-7) + '-' + Math.floor(10 + Math.random() * 89);
-  const trxId = hasil.id;
-  const nowStr = hasil.mutasi?.created_at || new Date().toISOString();
-
-  const couponObj = {
-    id: 'CPN_' + Date.now(),
-    trxId,
-    noTransaksi,
-    santri_id: s.id,
-    nis: s.nis,
-    nama: s.nama,
-    kamar: s.kamar,
-    aktif: s.aktif !== false,
-    nominal: nom,
-    keterangan: ket,
-    sumber_toko: tokoClean,
-    used: false,
-    timestamp: nowStr
-  };
+  const couponObj = bentukKupon(hasil.kupon, hasil.mutasi);
   state.kasirLastCoupon = couponObj;
   saveKuponsToCache([couponObj, ...state.kuponList]);
 
@@ -4414,10 +4428,27 @@ function renderSlideModuleBody(key) {
   }
 }
 
+const kuponDiproses = new Set();
 async function markCouponUsed(couponId) {
-  const updated = state.kuponList.map(k => k.id === couponId ? { ...k, used: true } : k);
-  saveKuponsToCache(updated);
-  renderSlideModuleBody('kupon');
+  const kupon = state.kuponList.find(k => k.id === couponId);
+  if (!kupon || kupon.used || kuponDiproses.has(couponId)) return;
+  if (kupon.server) {
+    kuponDiproses.add(couponId);
+    let hasil = null;
+    try {
+      const { data, error } = await supabaseClient.rpc('bittoqoh_kupon_pakai', { p_id: couponId });
+      if (!error) hasil = data;
+    } catch (e) {
+    } finally { kuponDiproses.delete(couponId); }
+    if (!state.user) return;
+    if (!hasil || (!hasil.ok && hasil.kode !== 'SUDAH_DIPAKAI')) {
+      window.alert('Kupon belum berhasil ditandai. Periksa internet lalu coba lagi.');
+      return;
+    }
+    if (!hasil.ok) window.alert(`Kupon ${kupon.noTransaksi} sudah pernah dipakai.`);
+  }
+  saveKuponsToCache(state.kuponList.map(k => k.id === couponId ? { ...k, used: true } : k));
+  if (state.slideModuleKey === 'kupon') renderSlideModuleBody('kupon');
   refreshIcons();
 }
 
