@@ -1257,6 +1257,19 @@ body::after{bottom:0;top:auto;height:env(safe-area-inset-bottom,0px)}
   }
 }
 </style>
+<style id="muat-teks">
+/* kilau hanya selebar tulisannya; tulisan asli tetap di tempat sehingga tata letak tidak bergeser */
+.teks-muat{position:relative;transition:color .3s ease}
+.sedang-muat .teks-muat,.sedang-muat .teks-muat *{color:transparent!important}
+.teks-muat::after{content:'';position:absolute;left:0;right:0;top:calc(50% - 5px);height:10px;border-radius:4px;opacity:0;transition:opacity .3s ease;pointer-events:none;background:linear-gradient(90deg,#DADFDC 0%,#DADFDC 36%,#F4F7F5 50%,#DADFDC 64%,#DADFDC 100%) 200% 0/220% 100%}
+.sedang-muat .teks-muat::after{opacity:1;animation:qrTextShimmerSweep var(--shimmer-cycle-dur) linear infinite}
+.lencana-muat{transition:opacity .3s ease}.sedang-muat .lencana-muat{opacity:0}
+.batang-grafik{transform-origin:left;transition:transform .78s cubic-bezier(.22,1,.36,1)}
+.sedang-muat .batang-grafik{transform:scaleX(0);transition:none}
+.slide-content-body,.module-scroll-area{position:relative}
+/* ruang gulir ditambah setinggi keyboard, supaya isi terbawah tetap bisa dicapai tanpa menggeser halaman */
+html.keyboard-buka :is(.slide-content-body,.module-scroll-area){padding-bottom:calc(var(--tinggi-keyboard,0px) + 20px)!important}
+</style>
 <style id="login-halus">
 #modalLoginForm input{transition:border-color .25s ease,box-shadow .25s ease}
 /* efek buram dihitung ulang di setiap bingkai; di Android ini yang membuat pop-up tersendat */
@@ -3303,20 +3316,75 @@ function renderLoginPage(container) {
 
 /* ==================== 2. DASHBOARD BENDAHARA ==================== */
 function setDashPeriode(p) {
-  const scrollArea = document.getElementById('dashScrollArea');
-  const savedScrollTop = scrollArea ? scrollArea.scrollTop : 0;
   state.dashPeriode = p;
-  renderCurrentModule({ animateCountUp: false });
-  requestAnimationFrame(() => {
-    const nextScrollArea = document.getElementById('dashScrollArea');
-    if (nextScrollArea) nextScrollArea.scrollTop = savedScrollTop;
-  });
+  document.querySelectorAll('[data-periode]').forEach(b => b.classList.toggle('is-active-yellow', b.dataset.periode === p));
+  const m = getDashboardMetrics();
+  const grafik = document.getElementById('dashGrafikIsi');
+  gerakTinggi(grafik, () => isiLaporanDashboard(m));
+  animasikanLaporan();
+}
+
+/* isi kotak periode dan grafik; kotaknya sendiri tidak digambar ulang saat periode diganti */
+function isiLaporanDashboard(m) {
+  const periode = document.getElementById('dashPeriodeIsi'), grafik = document.getElementById('dashGrafikIsi');
+  if (!periode || !grafik) return;
+  const maks = Math.max(1, ...m.kamarStats.map(k => k.nominal));
+  const uang = n => `<span data-naik="${Number(n || 0)}">${formatRpTitik(n)}</span>`;
+  periode.innerHTML = `
+    <span class="teks-muat uppercase">PENGELUARAN (${escapeHtml(state.dashPeriode.toUpperCase())})</span>
+    <span class="teks-muat font-normal text-brand-dark tabular-nums">${uang(m.nominalPeriode)} • ${m.jumlahTransaksiPeriode} TRX</span>`;
+  grafik.innerHTML = !m.kamarStats.length
+    ? `<div class="text-xs font-light text-slate-400 py-3 text-center uppercase"><span class="teks-muat">BELUM ADA TRANSAKSI PENGELUARAN PADA PERIODE INI.</span></div>`
+    : m.kamarStats.map(k => `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between gap-3 text-[11px] font-light">
+            <span class="teks-muat font-light text-slate-700 truncate uppercase">${escapeHtml(k.kamar)} (${k.count}X)</span>
+            <span class="teks-muat font-normal text-brand-dark tabular-nums shrink-0">${uang(k.nominal)}</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+            <div class="batang-grafik h-full rounded-full bg-brand" style="width:${Math.max(8, Math.round((k.nominal / maks) * 100))}%"></div>
+          </div>
+        </div>`).join('');
+}
+
+/* teks berkilau dulu, lalu angkanya naik bersama batang grafik */
+let tiketLaporan = 0;
+function animasikanLaporan() {
+  const tiket = ++tiketLaporan;
+  const wadah = [document.getElementById('dashPeriodeIsi'), document.getElementById('dashGrafikIsi')];
+  if (wadah.some(w => !w) || prefersReducedMotion()) return;
+  wadah.forEach(w => w.classList.add('sedang-muat'));
+  setTimeout(() => {
+    if (tiket !== tiketLaporan || wadah.some(w => !w.isConnected)) return;
+    const angka = wadah.flatMap(w => [...w.querySelectorAll('[data-naik]')]).map(el => [el, Number(el.dataset.naik)]);
+    angka.forEach(([el]) => { el.textContent = formatRpTitik(0); });
+    wadah.forEach(w => w.classList.remove('sedang-muat'));
+    const mulai = performance.now();
+    (function langkah(kini) {
+      if (tiket !== tiketLaporan) return;
+      const p = Math.min(Math.max((kini - mulai) / 780, 0), 1), e = 1 - Math.pow(1 - p, 3);
+      angka.forEach(([el, n]) => { el.textContent = formatRpTitik(p >= 1 ? n : Math.round(n * e)); });
+      if (p < 1) requestAnimationFrame(langkah);
+    })(mulai);
+  }, SHIMMER_PREVIEW_MS);
+}
+
+/* tinggi kotak berubah dengan lembut saat isinya diganti */
+function gerakTinggi(el, ubah) {
+  if (!el) return ubah();
+  el.getAnimations().forEach(a => a.id === 'tinggi' && a.pause());
+  const tinggi = () => el.getBoundingClientRect().height;
+  const awal = tinggi();
+  el.getAnimations().forEach(a => a.id === 'tinggi' && a.cancel());
+  ubah();
+  const akhir = tinggi();
+  if (Math.abs(awal - akhir) < 1 || prefersReducedMotion()) return;
+  el.animate([{ height: awal + 'px', overflow: 'hidden' }, { height: akhir + 'px', overflow: 'hidden' }], { id: 'tinggi', duration: 380, easing: 'cubic-bezier(.32,.72,0,1)' });
 }
 
 function renderDashboardBendahara(container, options = {}) {
   const shouldAnimateCountUp = options.animateCountUp !== false;
   const m = getDashboardMetrics();
-  const maxKamarNom = Math.max(1, ...(m.kamarStats.map(x => x.nominal)));
   const slideCls = state.loginSlideNext ? 'dashboard-login-slide-enter' : '';
   state.loginSlideNext = false;
 
@@ -3385,16 +3453,13 @@ function renderDashboardBendahara(container, options = {}) {
             <span class="text-[12px] font-light text-slate-700 uppercase">PERIODE LAPORAN</span>
             <div class="flex items-center gap-1.5">
               ${['harian', 'mingguan', 'bulanan'].map(p => `
-                <button type="button" onclick="setDashPeriode('${p}')" class="month-pill-btn ${state.dashPeriode === p ? 'is-active-yellow' : ''} uppercase">
+                <button type="button" data-periode="${p}" onclick="setDashPeriode('${p}')" class="month-pill-btn ${state.dashPeriode === p ? 'is-active-yellow' : ''} uppercase">
                   ${p.toUpperCase()}
                 </button>
               `).join('')}
             </div>
           </div>
-          <div class="flex items-center justify-between text-[11.5px] font-light text-slate-600 bg-brand-light rounded-[10px] px-3 py-2">
-            <span class="uppercase">PENGELUARAN (${escapeHtml(state.dashPeriode.toUpperCase())})</span>
-            <span class="font-normal text-brand-dark tabular-nums">${formatRupiah(m.nominalPeriode)} • ${m.jumlahTransaksiPeriode} TRX</span>
-          </div>
+          <div id="dashPeriodeIsi" class="flex items-center justify-between gap-3 text-[11.5px] font-light text-slate-600 bg-brand-light rounded-[10px] px-3 py-2"></div>
         </div>
 
         <!-- 4. KOTAK GRAFIK TRANSAKSI PER KAMAR -->
@@ -3403,30 +3468,17 @@ function renderDashboardBendahara(container, options = {}) {
             <h3 class="text-[12.5px] font-light text-slate-800 uppercase">GRAFIK TRANSAKSI PER KAMAR</h3>
             <button type="button" onclick="openDashboardSlideModule('unit')" class="text-[11px] font-light text-brand uppercase">DETAIL UNIT</button>
           </div>
-          ${!m.kamarStats.length
-            ? `<div class="text-xs font-light text-slate-400 py-3 text-center uppercase">BELUM ADA TRANSAKSI PENGELUARAN PADA PERIODE INI.</div>`
-            : m.kamarStats.map(k => {
-                const pct = Math.max(8, Math.round((k.nominal / maxKamarNom) * 100));
-                return `
-                  <div class="space-y-1">
-                    <div class="flex items-center justify-between text-[11px] font-light">
-                      <span class="font-light text-slate-700 truncate uppercase">${escapeHtml(k.kamar)} (${k.count}X)</span>
-                      <span class="font-normal text-brand-dark tabular-nums">${formatRupiah(k.nominal)}</span>
-                    </div>
-                    <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                      <div class="h-full rounded-full bg-brand" style="width:${pct}%"></div>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
+          <div id="dashGrafikIsi" class="space-y-2.5"></div>
         </div>
 
       </div>
     </div>
   `;
 
+  isiLaporanDashboard(m);
   bindDashboardHeaderScrollIndicator();
   if (shouldAnimateCountUp) {
+    animasikanLaporan();
     requestAnimationFrame(() => {
       animateDashboardBalancesCountUp(m.totalSaldo, m.totalTopUp);
     });
@@ -3707,7 +3759,7 @@ function renderTopUpFormHtml() {
           class="w-full px-3.5 py-2.5 rounded-[12px] border border-slate-300 text-xs uppercase focus:outline-none focus:border-brand" />
       </div>
 
-      <div id="topupSantriPreview">
+      <div id="topupSantriPreview" data-isi="${escapeHtml(kunciBiodata(state.topupNis, s))}">
         ${renderTopUpPreviewCard(s, d)}
       </div>
 
@@ -3747,11 +3799,11 @@ function renderTopUpPreviewCard(s, d) {
   return `
     <div class="p-3.5 rounded-[12px] bg-brand-light border border-brand/20 space-y-1">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-slate-900 uppercase">${escapeHtml(s.nama)}</span>
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${s.aktif ? 'bg-brand text-white' : 'bg-rose-600 text-white'}">${s.aktif ? 'AKTIF' : 'DIBERHENTIKAN'}</span>
+        <span class="teks-muat text-xs font-bold text-slate-900 uppercase">${escapeHtml(s.nama)}</span>
+        <span class="lencana-muat px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${s.aktif ? 'bg-brand text-white' : 'bg-rose-600 text-white'}">${s.aktif ? 'AKTIF' : 'DIBERHENTIKAN'}</span>
       </div>
-      <div class="text-[11px] text-slate-600 uppercase">KAMAR: ${escapeHtml(s.kamar)} • NIS: ${escapeHtml(s.nis)}</div>
-      <div class="text-xs font-bold text-brand-dark pt-0.5 uppercase">SALDO SAAT INI: ${formatRupiah(d?.saldo || 0)}</div>
+      <div class="text-[11px] text-slate-600 uppercase"><span class="teks-muat">KAMAR: ${escapeHtml(s.kamar)} • NIS: ${escapeHtml(s.nis)}</span></div>
+      <div class="text-xs font-bold text-brand-dark pt-0.5 uppercase"><span class="teks-muat">SALDO SAAT INI: ${formatRupiah(d?.saldo || 0)}</span></div>
     </div>
   `;
 }
@@ -3761,7 +3813,7 @@ function renderTopUpTarget() {
   if (!prev) return;
   const s = state.santriByNis.get(state.topupNis.trim().toLowerCase());
   const d = s ? getDompetForSantri(s) : null;
-  prev.innerHTML = renderTopUpPreviewCard(s, d);
+  tampilkanBiodata(prev, state.topupNis, s, renderTopUpPreviewCard(s, d));
 }
 
 function showTopUpMsg(msg, isErr = false) {
@@ -3901,7 +3953,7 @@ function renderKasirUtamaSlideHtml() {
           </div>
         </div>
 
-        <div id="kasirSantriPreviewBox">
+        <div id="kasirSantriPreviewBox" data-isi="${escapeHtml(kunciBiodata(state.kasirNis, s))}">
           ${renderKasirSantriPreviewHtml(s, d)}
         </div>
 
@@ -3953,11 +4005,11 @@ function renderKasirSantriPreviewHtml(s, d) {
   return `
     <div class="p-3 rounded-[12px] bg-brand-light space-y-0.5">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-bold text-slate-900 uppercase">${escapeHtml(s.nama)}</span>
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${s.aktif ? 'bg-brand text-white' : 'bg-rose-600 text-white'}">${s.aktif ? 'AKTIF' : 'NONAKTIF'}</span>
+        <span class="teks-muat text-xs font-bold text-slate-900 uppercase">${escapeHtml(s.nama)}</span>
+        <span class="lencana-muat px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${s.aktif ? 'bg-brand text-white' : 'bg-rose-600 text-white'}">${s.aktif ? 'AKTIF' : 'NONAKTIF'}</span>
       </div>
-      <div class="text-[11px] text-slate-600 uppercase">KAMAR: ${escapeHtml(s.kamar)} • NIS: ${escapeHtml(s.nis)}</div>
-      <div class="text-xs font-bold text-brand-dark pt-0.5 uppercase">SALDO SEBELUM TRANSAKSI: ${formatRupiah(d?.saldo || 0)}</div>
+      <div class="text-[11px] text-slate-600 uppercase"><span class="teks-muat">KAMAR: ${escapeHtml(s.kamar)} • NIS: ${escapeHtml(s.nis)}</span></div>
+      <div class="text-xs font-bold text-brand-dark pt-0.5 uppercase"><span class="teks-muat">SALDO SEBELUM TRANSAKSI: ${formatRupiah(d?.saldo || 0)}</span></div>
     </div>
   `;
 }
@@ -3967,7 +4019,24 @@ function renderKasirSantriPreviewOnly() {
   if (!box) return;
   const s = state.santriByNis.get(state.kasirNis.trim().toLowerCase());
   const d = s ? getDompetForSantri(s) : null;
-  box.innerHTML = renderKasirSantriPreviewHtml(s, d);
+  tampilkanBiodata(box, state.kasirNis, s, renderKasirSantriPreviewHtml(s, d));
+}
+
+const kunciBiodata = (nis, santri) => !nis.trim() ? '' : santri ? 'S:' + santri.nis : 'X';
+
+/* kotak membuka perlahan, tulisannya berkilau sebentar, baru terbaca */
+function tampilkanBiodata(kotak, nis, santri, html) {
+  const kunci = kunciBiodata(nis, santri);
+  if ((kotak.dataset.isi || '') === kunci) return; // isinya sama, jangan digambar ulang di setiap ketikan
+  kotak.dataset.isi = kunci;
+  clearTimeout(kotak._muat);
+  gerakTinggi(kotak, () => { kotak.innerHTML = html; });
+  const kartu = kotak.firstElementChild;
+  if (!kartu || prefersReducedMotion()) return;
+  kartu.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.32,.72,0,1)' });
+  if (!santri) return;
+  kartu.classList.add('sedang-muat');
+  kotak._muat = setTimeout(() => kartu.classList.remove('sedang-muat'), SHIMMER_PREVIEW_MS);
 }
 
 function showKasirMsg(msg, isErr = false) {
@@ -4129,6 +4198,13 @@ function applyScannedNisToKasir(nisText) {
   applySessionShell();
   renderCurrentModule({ animateCountUp: false });
   openDashboardSlideModule('kasir_utama');
+  // biodata hasil pindai muncul lembut setelah halaman kasir selesai bergeser masuk
+  const kotak = document.getElementById('kasirSantriPreviewBox');
+  if (kotak) {
+    kotak.innerHTML = '';
+    kotak.dataset.isi = '';
+    setTimeout(renderKasirSantriPreviewOnly, 420);
+  }
 }
 
 /* ==================== 8. MODUL SLIDE: KUPON, LAPORAN WALI, UNIT, REKAP, AKTIVITAS ==================== */
@@ -4747,6 +4823,80 @@ const Kibor=(()=>{
   return{pasang,fokus,ios,menimpa:!!vk};
 })();
 function angkatPanelLogin(n){document.querySelector('#modalLoginForm .modal-sheet-panel')?.style.setProperty('--keyboard-lift',Math.round(n)+'px');}
+</script>
+
+<script id="kunci-layar-saat-mengetik">
+/* Saat keyboard terbuka, HP mengizinkan seluruh halaman digeser di balik keyboard sehingga header ikut naik.
+   Di sini hanya daftar yang boleh digulir; selain itu halaman tetap di tempat. Berlaku di semua modul. */
+(function(){
+  const akar=document.documentElement, vk=navigator.virtualKeyboard&&'overlaysContent' in navigator.virtualKeyboard?navigator.virtualKeyboard:null, vv=window.visualViewport;
+  const KOLOM='input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea,select', KETIK='input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea';
+  const milik=el=>el&&el.matches&&el.matches(KOLOM)&&!el.closest('#modalLoginForm');
+  let buka=false,jedaTutup=0,jedaUkur=0,daftar=null,yAwal=0,xAwal=0,yLalu=0,pindah=false;
+  const penggulir=el=>{for(;el&&el!==document.body;el=el.parentElement){const o=getComputedStyle(el).overflowY;if((o==='auto'||o==='scroll')&&el.scrollHeight>el.clientHeight+1)return el;}return null;};
+  const wadahGulir=el=>el&&el.closest('.slide-content-body,.module-scroll-area');
+  const kembalikan=()=>{if(window.scrollY||window.scrollX||(vv&&vv.offsetTop>0))window.scrollTo(0,0);};
+
+  function ukur(){
+    if(!buka)return;
+    const el=document.activeElement, kb=vk?vk.boundingRect.height:(vv?window.innerHeight-vv.height:0);
+    const n=kb>80?Math.round(kb):0;
+    akar.style.setProperty('--tinggi-keyboard',n+'px');akar.classList.toggle('keyboard-buka',n>0);
+    kembalikan();
+    const w=wadahGulir(el);
+    if(n&&w){ // kolom yang tertutup keyboard digeser ke tempat yang terlihat
+      const k=el.getBoundingClientRect(), batas=window.innerHeight-n-16, atas=w.getBoundingClientRect().top+12;
+      const geser=k.bottom>batas?k.bottom-batas:k.top<atas?k.top-atas:0;
+      if(geser)w.scrollBy({top:geser,behavior:'smooth'});
+    }
+  }
+  const jadwal=()=>{clearTimeout(jedaUkur);jedaUkur=setTimeout(ukur,120);};
+  function mulai(){clearTimeout(jedaTutup);buka=true;if(vk)vk.overlaysContent=true;jadwal();}
+  function selesai(){
+    clearTimeout(jedaTutup);
+    jedaTutup=setTimeout(()=>{
+      if(milik(document.activeElement))return;
+      buka=false;clearTimeout(jedaUkur);
+      const beres=()=>{if(buka)return;akar.classList.remove('keyboard-buka');akar.style.removeProperty('--tinggi-keyboard');kembalikan();if(vk&&!document.querySelector('#modalLoginForm.is-open'))vk.overlaysContent=false;};
+      // turun halus dulu bila daftar sedang berada di ruang tambahan, baru ruangnya dilepas
+      let perlu=false;
+      if(akar.classList.contains('keyboard-buka'))document.querySelectorAll('.slide-content-body,.module-scroll-area').forEach(w=>{
+        if(!w.clientHeight)return;
+        const dgn=w.scrollHeight;akar.classList.remove('keyboard-buka');const tanpa=w.scrollHeight;akar.classList.add('keyboard-buka');
+        const maks=Math.max(0,tanpa-w.clientHeight);
+        if(dgn!==tanpa&&w.scrollTop>maks+1){perlu=true;w.scrollTo({top:maks,behavior:'smooth'});}
+      });
+      setTimeout(beres,perlu?420:0);
+    },60);
+  }
+  document.addEventListener('focusin',e=>{if(milik(e.target))mulai();});
+  document.addEventListener('focusout',e=>{if(milik(e.target))selesai();});
+  vv?.addEventListener('resize',()=>{if(buka)jadwal();});
+  vv?.addEventListener('scroll',()=>{if(buka){kembalikan();jadwal();}});
+  vk?.addEventListener('geometrychange',()=>{if(buka)jadwal();});
+
+  document.addEventListener('touchstart',e=>{
+    pindah=false;
+    if(e.touches.length!==1){daftar=null;return;}
+    yAwal=yLalu=e.touches[0].clientY;xAwal=e.touches[0].clientX;daftar=penggulir(e.target);
+    if(vk&&milik(e.target))vk.overlaysContent=true;
+  },{passive:true,capture:true});
+  document.addEventListener('touchmove',e=>{
+    if(e.touches.length!==1)return;
+    const y=e.touches[0].clientY, dy=y-yLalu;yLalu=y;
+    if(Math.abs(y-yAwal)>8||Math.abs(e.touches[0].clientX-xAwal)>8)pindah=true;
+    if(!buka||!e.cancelable||e.target.closest('#modalLoginForm'))return;
+    const mentok=!daftar||(dy>0&&daftar.scrollTop<=0)||(dy<0&&daftar.scrollTop+daftar.clientHeight>=daftar.scrollHeight-1);
+    if(mentok)e.preventDefault();
+  },{passive:false,capture:true});
+  /* iPhone: kolom diketuk tanpa membuat halaman terdorong ke atas */
+  if(Kibor.ios)document.addEventListener('touchend',e=>{
+    const el=e.target;
+    if(pindah||!el.matches||!el.matches(KETIK)||!milik(el)||document.activeElement===el||el.disabled||el.readOnly)return;
+    e.preventDefault();Kibor.fokus(el);
+    try{el.setSelectionRange(el.value.length,el.value.length);}catch(_){}
+  },{passive:false});
+})();
 </script>
 
 <script id="bendahara-login-modal-refinement-js">
