@@ -1257,6 +1257,14 @@ body::after{bottom:0;top:auto;height:env(safe-area-inset-bottom,0px)}
   }
 }
 </style>
+<style id="login-halus">
+#modalLoginForm input{transition:border-color .25s ease,box-shadow .25s ease}
+/* efek buram dihitung ulang di setiap bingkai; di Android ini yang membuat pop-up tersendat */
+.modal-backdrop-clean,.login-intip-backdrop,.santri-idcard-backdrop,.login-bottom-sheet-card{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* lapisan gelap dan panel menutup sampai tepi bawah layar */
+body.is-login-mode::after{display:none!important}
+body.is-login-mode #modalLoginForm,body.is-login-mode #loadingBackdropOverlay{bottom:0!important}
+</style>
 <style id="btq-login-background-lock">
 html.btq-login-locked,
 html.btq-login-locked body {
@@ -1673,7 +1681,7 @@ function resetLoginModalInputs() {
   const pwdInput = document.getElementById('loginPassword');
   if (pwdInput) pwdInput.value = '';
   setLoginError('');
-  document.documentElement.style.setProperty('--keyboard-lift', '0px');
+  window.angkatPanelLogin?.(0);
 }
 
 function resetTopUpModuleInputs() {
@@ -1830,9 +1838,12 @@ function isJenisMasuk(jenis) {
 }
 
 function refreshIcons() {
-  if (window.lucide && typeof window.lucide.createIcons === 'function') {
-    window.lucide.createIcons();
-  }
+  if (!window.lucide || typeof window.lucide.createIcons !== 'function') return;
+  // ikon yang sudah jadi tidak dibangun ulang setiap kali pop-up dibuka
+  const perlu = [...document.querySelectorAll('[data-lucide]')].some(el => el.__ikon !== el.getAttribute('data-lucide'));
+  if (!perlu) return;
+  window.lucide.createIcons();
+  document.querySelectorAll('svg[data-lucide]').forEach(el => { el.__ikon = el.getAttribute('data-lucide'); });
 }
 
 function setLoadingOverlayVisible(visible) {
@@ -1956,15 +1967,6 @@ function setAktivitasSubTab(tab) {
 }
 
 /* ==================== KUNCI BACKGROUND LOGIN & POSISI KOTAK PUTIH DI ATAS KEYBOARD ==================== */
-function syncLoginKeyboardLift() {
-  const modal = document.getElementById('modalLoginForm');
-  const vv = window.visualViewport;
-  const lift = vv && modal && modal.classList.contains('is-open')
-    ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
-  const lama = parseFloat(document.documentElement.style.getPropertyValue('--keyboard-lift')) || 0;
-  if (lift === 0 || Math.abs(lift - lama) > 24) document.documentElement.style.setProperty('--keyboard-lift', `${lift}px`);
-}
-
 (function initLoginViewportLock() {
 
   let edgeGestureStartX = 0;
@@ -1992,16 +1994,6 @@ function syncLoginKeyboardLift() {
   document.addEventListener('touchcancel', () => { edgeGestureTracking = false; }, { passive: true, capture: true });
 
 
-  if (window.visualViewport) {
-    let jedaViewport = null;
-    const ikuti = () => {
-      if (document.documentElement.classList.contains('btq-login-locked') && window.scrollY) window.scrollTo(0, 0);
-      clearTimeout(jedaViewport);
-      jedaViewport = setTimeout(syncLoginKeyboardLift, 60);
-    };
-    window.visualViewport.addEventListener('resize', ikuti);
-    window.visualViewport.addEventListener('scroll', ikuti);
-  }
 })();
 
 /* ==================== LOGO ATAS & STAGGERED LOGIN ENTRANCE ==================== */
@@ -2517,6 +2509,8 @@ function lockLoginScreenLayout() {
 }
 
 function lockBendaharaLoginBackground() {
+  // Android: keyboard menimpa halaman, ukuran layar tidak berubah, jadi latar tidak perlu dikunci ulang.
+  if (typeof Kibor !== 'undefined' && Kibor.menimpa) return;
   const root = document.documentElement;
   const shell = document.getElementById('appShell');
   // Samakan dengan Inaroh: bekukan tinggi viewport dan tinggi aktual appShell
@@ -2534,7 +2528,7 @@ function unlockBendaharaLoginBackground() {
   document.documentElement.style.removeProperty('--btq-login-lock-height');
   document.documentElement.style.removeProperty('--btq-login-shell-height');
 
-  document.documentElement.style.setProperty('--keyboard-lift', '0px');
+  window.angkatPanelLogin?.(0);
 }
 
 /* Samakan dengan Inaroh: status popup menjadi pemicu lock/unlock latar. */
@@ -2581,26 +2575,6 @@ function openModal(id) {
   refreshIcons();
 }
 
-// iOS: fokus input tanpa meminta browser menggulir halaman login.
-// Pola ini mengikuti penanganan input pada Inaroh Smart.
-(function bindBendaharaIOSInputFocus() {
-  const modal = document.getElementById('modalLoginForm');
-  if (!modal || !/iP(hone|ad|od)/.test(navigator.userAgent)) return;
-  modal.querySelectorAll('input').forEach(input => {
-    if (input.dataset.btqPreventScrollBound === '1') return;
-    input.dataset.btqPreventScrollBound = '1';
-    input.addEventListener('touchend', event => {
-      if (document.activeElement === input) return;
-      event.preventDefault();
-      input.style.transform = 'translateY(-2000px)';
-      input.focus({ preventScroll: true });
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        input.style.transform = '';
-      }));
-    }, { passive: false });
-  });
-})();
-
 function closeModal(id, instant = false) {
   const el = document.getElementById(id);
   if (!el) return;
@@ -2609,6 +2583,7 @@ function closeModal(id, instant = false) {
     const pwdInput = document.getElementById('loginPassword');
     if (pwdInput) pwdInput.blur();
     resetLoginModalInputs();
+    window.angkatPanelLogin?.(0);
   }
   if (instant) {
     el.classList.remove('is-open', 'is-closing');
@@ -2676,7 +2651,7 @@ async function handleAdminLoginSubmit(e) {
   const btn = document.getElementById('loginSubmitBtn');
   if (btn) btn.disabled = true;
   document.getElementById('loginPassword')?.blur();
-  document.documentElement.style.setProperty('--keyboard-lift', '0px');
+  window.angkatPanelLogin?.(0);
   let selesai = false;
   const jeda = ms => new Promise(r => setTimeout(r, ms));
   const tampil = setTimeout(() => { if (!selesai) setLoadingOverlayVisible(true); }, 450);
@@ -2839,7 +2814,7 @@ function applySessionShell() {
     document.body.classList.add('is-login-mode');
     document.body.classList.remove('is-dashboard-mode');
 
-    document.documentElement.style.setProperty('--keyboard-lift', '0px');
+    window.angkatPanelLogin?.(0);
     topHeader.classList.add('hidden');
     topHeader.classList.remove('is-scrolled');
     bottomNav.classList.add('hidden');
@@ -2847,7 +2822,7 @@ function applySessionShell() {
     return;
   }
 
-  document.documentElement.style.setProperty('--keyboard-lift', '0px');
+  window.angkatPanelLogin?.(0);
   syncHeaderLogo();
   document.body.classList.remove('is-login-mode');
   const isDash = state.currentPage === 'dashboard';
@@ -4691,6 +4666,89 @@ runSplashToLoginHeroTransition=function(splash){
 };
 </script>
 
+<script id="pengatur-keyboard">
+/* ===== PENGATUR KEYBOARD: satu sumber untuk login dan asisten, iPhone maupun Android =====
+   Android (Chrome): keyboard menimpa halaman, jadi browser tidak menggeser atau mengecilkan layar.
+   iPhone dan browser lain: tinggi keyboard dibaca dari visualViewport.
+   Tinggi terakhir diingat supaya kolom naik bersamaan dengan keyboard, bukan menyusul. */
+const Kibor=(()=>{
+  const vk=navigator.virtualKeyboard&&'overlaysContent' in navigator.virtualKeyboard?navigator.virtualKeyboard:null;
+  const vv=window.visualViewport, ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  let pemakai=0;
+  const kunci=el=>'kibor2:'+(el.type==='password'?'sandi':el.inputMode||el.type||'teks')+(innerWidth>innerHeight?':l':'');
+  const ingat=(el,n)=>{try{localStorage.setItem(kunci(el),n);}catch(e){}};
+  const ingatan=el=>{try{return Number(localStorage.getItem(kunci(el)))||0;}catch(e){return 0;}};
+
+  /* fokus tanpa membuat iOS mendorong halaman; salinan kolom menutup kedipan */
+  function fokus(el){
+    if(!el||document.activeElement===el)return;
+    if(!ios){el.focus({preventScroll:true});return;}
+    const bayangan=el.cloneNode(false);
+    ['id','name','required','autocomplete'].forEach(a=>bayangan.removeAttribute(a));
+    bayangan.value=el.value;bayangan.tabIndex=-1;bayangan.setAttribute('aria-hidden','true');
+    Object.assign(bayangan.style,{position:'absolute',left:el.offsetLeft+'px',top:el.offsetTop+'px',width:el.offsetWidth+'px',height:el.offsetHeight+'px',margin:'0',pointerEvents:'none'});
+    el.after(bayangan);
+    el.style.transform='translateY(-2000px)';
+    el.focus({preventScroll:true});
+    setTimeout(()=>{el.style.transform='';bayangan.remove();},60);
+  }
+
+  /* terap(kb,geser): kb = tinggi yang tertutup dari bawah, geser = dorongan halaman oleh browser */
+  function pasang({kolom,tinggi,terap}){
+    /* HP melaporkan tinggi keyboard bertahap dan kadang naik-turun. Selama keyboard bergerak,
+       panel langsung menuju tinggi yang diingat; laporan baru dipakai setelah angkanya tenang. */
+    let tebakan=0,naik=false,tenang=0,timer=0,awal=innerHeight,kini='0|0',kbKini=0,geserKini=0;
+    const aktif=()=>kolom.includes(document.activeElement);
+    const kirim=(kb,geser)=>{
+      if(kb&&kbKini&&geser===geserKini&&Math.abs(kb-kbKini)<=3)return; // selisih tak terlihat, jangan digerakkan
+      const k=kb+'|'+geser;if(k===kini)return;
+      kini=k;kbKini=kb;geserKini=geser;terap(kb,geser);
+    };
+    const geserLayar=()=>vv?Math.max(0,Math.round(vv.offsetTop)):0;
+    const tinggiKibor=()=>vk?Math.round(vk.boundingRect.height):Math.round(tinggi()-(vv?vv.height:innerHeight));
+    const pastikan=()=>{
+      clearTimeout(tenang);clearTimeout(timer);naik=false;
+      if(!aktif())return;
+      const geser=geserLayar(), penuh=tinggiKibor();
+      if(penuh-(vk?0:geser)<80)return kirim(0,0);
+      ingat(document.activeElement,penuh);kirim(Math.max(0,penuh-geser),geser);
+    };
+    const ukur=()=>{
+      if(!aktif())return;
+      const geser=geserLayar();
+      if(geser&&(ios||vk))window.scrollTo(0,0);
+      // browser yang mengecilkan layar sendiri tidak perlu diangkat lagi
+      if(!vk&&!ios&&awal-innerHeight>80){naik=false;clearTimeout(tenang);clearTimeout(timer);ingat(document.activeElement,0);return kirim(0,0);}
+      const penuh=tinggiKibor();
+      if(!naik&&penuh-(vk?0:geser)<80){clearTimeout(tenang);return kirim(0,0);} // keyboard diturunkan
+      if(naik&&tebakan&&geser!==geserKini)kirim(Math.max(0,tebakan-geser),geser);
+      clearTimeout(tenang);
+      if(penuh>=80)tenang=setTimeout(pastikan,naik&&tebakan?(penuh<tebakan-3?380:140):90);
+    };
+    const mulai=e=>{
+      clearTimeout(timer);clearTimeout(tenang);
+      if(kini==='0|0'){awal=innerHeight;naik=true;}
+      tebakan='ontouchstart' in window?ingatan(e.target):0;
+      if(tebakan&&kini==='0|0')kirim(tebakan,0);
+      timer=setTimeout(pastikan,950);
+    };
+    const selesai=()=>setTimeout(()=>{if(!aktif()){naik=false;clearTimeout(tenang);clearTimeout(timer);kirim(0,0);}},0);
+    const ketuk=e=>{if(document.activeElement===e.target&&kini==='0|0')mulai(e);};
+    kolom.forEach(el=>{el.addEventListener('focus',mulai);el.addEventListener('blur',selesai);el.addEventListener('click',ketuk);});
+    vk?.addEventListener('geometrychange',ukur);vv?.addEventListener('resize',ukur);vv?.addEventListener('scroll',ukur);
+    if(vk){pemakai++;vk.overlaysContent=true;}
+    return()=>{
+      clearTimeout(timer);clearTimeout(tenang);
+      kolom.forEach(el=>{el.removeEventListener('focus',mulai);el.removeEventListener('blur',selesai);el.removeEventListener('click',ketuk);});
+      vk?.removeEventListener('geometrychange',ukur);vv?.removeEventListener('resize',ukur);vv?.removeEventListener('scroll',ukur);
+      if(vk&&--pemakai<=0){pemakai=0;vk.overlaysContent=false;}
+    };
+  }
+  return{pasang,fokus,ios,menimpa:!!vk};
+})();
+function angkatPanelLogin(n){document.querySelector('#modalLoginForm .modal-sheet-panel')?.style.setProperty('--keyboard-lift',Math.round(n)+'px');}
+</script>
+
 <script id="bendahara-login-modal-refinement-js">
 (() => {
   const root = document.documentElement;
@@ -4709,15 +4767,25 @@ runSplashToLoginHeroTransition=function(splash){
   modal.addEventListener('touchmove', event => {
     event.preventDefault();
   }, { passive:false });
-  if (/iP(hone|ad|od)/.test(navigator.userAgent)) {
-    modal.querySelectorAll('input').forEach(input => {
-      input.addEventListener('touchend', event => {
-        if (document.activeElement === input) return;
-        event.preventDefault();
-        input.focus({ preventScroll: true });
-      }, { passive:false });
-    });
-  }
+  const kolom = [...modal.querySelectorAll('input:not([type=hidden])')];
+  if (Kibor.ios) kolom.forEach(i => i.addEventListener('touchend', e => {
+    if (document.activeElement === i) return;
+    e.preventDefault(); Kibor.fokus(i);
+  }, { passive: false }));
+  // mengetuk bagian kosong panel tidak menurunkan keyboard
+  modal.addEventListener('mousedown', e => { if (e.target !== modal && !e.target.closest('input')) e.preventDefault(); });
+  // aktif hanya selama pop-up terbuka; halaman lain memakai perilaku keyboard bawaan HP
+  let lepas = null, jeda = 0;
+  const ikuti = () => {
+    clearTimeout(jeda);
+    if (modal.classList.contains('is-open')) {
+      if (!lepas) lepas = Kibor.pasang({ kolom, tinggi: () => window.innerHeight, terap: kb => { if (modal.classList.contains('is-open')) angkatPanelLogin(kb); } });
+    } else if (lepas) {
+      jeda = setTimeout(() => { lepas(); lepas = null; }, 600); // tunggu keyboard selesai turun
+    }
+  };
+  new MutationObserver(ikuti).observe(modal, { attributes: true, attributeFilter: ['class'] });
+  ikuti();
 })();
 </script>
 
