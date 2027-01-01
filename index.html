@@ -1410,23 +1410,13 @@ html.btq-login-locked #smoothScrollRoot {
 <div id="modalLoginForm" class="modal-backdrop-clean" onclick="if(event.target===this) closeModal('modalLoginForm')">
   <div class="modal-sheet-panel space-y-4">
     <div class="w-12 h-1.5 rounded-full bg-slate-200 mx-auto"></div>
-    <div class="text-center">
-      <h3 class="text-sm font-bold text-slate-800 uppercase">MASUK BENDAHARA BITTOQOH</h3>
-      <p id="savedBendaharaEmailLabel" class="text-[11px] font-light text-brand-dark mt-0.5 lowercase">admin@alinaroh.id</p>
-    </div>
-
     <form onsubmit="handleAdminLoginSubmit(event)" class="space-y-3">
       <input type="hidden" id="loginEmail" value="admin@alinaroh.id" />
       <div class="relative">
-        <input type="password" id="loginPassword" required placeholder="MASUKKAN KATA SANDI"
+        <input type="password" id="loginPassword" required aria-label="Kata sandi bendahara" placeholder="KATA SANDI BENDAHARA"
           class="password-dot-small w-full h-[48px] px-4 pr-11 rounded-[12px] bg-white border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand" />
         <button type="button" id="toggleBendaharaPassword" aria-label="Tampilkan password"
-          class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">Lihat</button>
-      </div>
-
-      <div id="loginErrorBox" class="hidden flex items-center gap-2 text-xs font-medium text-rose-600 bg-rose-50 border border-rose-200 px-3.5 py-2.5 rounded-[14px]">
-        <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
-        <span id="loginErrorText"></span>
+          class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">LIHAT</button>
       </div>
 
       <button type="submit" id="loginSubmitBtn"
@@ -1452,6 +1442,124 @@ html.btq-login-locked #smoothScrollRoot {
   </div>
 </div>
 
+<style id="pulau-gaya">
+/* pesan kapsul: melayang di atas halaman, jadi isi halaman tidak pernah bergeser */
+#pulau{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px + var(--pl-vv,0px));z-index:2147482000;width:40px;height:40px;margin:0;padding:0;border:0;border-radius:20px;background:#fff;color:#1E293B;overflow:hidden;contain:layout paint style;box-shadow:0 0 0 1px rgba(15,23,42,.07),0 8px 24px rgba(15,23,42,.16);transform:translate3d(-50%,calc(-100% - env(safe-area-inset-top,0px) - 30px),0) scale(.6);visibility:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;text-align:left;transition:transform .42s cubic-bezier(.4,0,.2,1),width .44s cubic-bezier(.22,1,.36,1),height .44s cubic-bezier(.22,1,.36,1),visibility 0s .42s}
+#pulau.turun{transform:translate3d(-50%,0,0);visibility:visible;transition:transform .5s cubic-bezier(.3,1.25,.5,1),width .48s cubic-bezier(.22,1,.36,1),height .48s cubic-bezier(.22,1,.36,1),visibility 0s}
+#pulau .pl-isi{position:absolute;left:0;top:0;display:flex;align-items:flex-start;gap:10px;width:max-content;max-width:min(calc(100vw - 24px),420px);padding:6px 18px 6px 6px;box-sizing:border-box;transition:opacity .2s}
+#pulau .pl-isi.lama{opacity:0}
+#pulau .pl-ikon{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#fff;font:700 13px/1 inherit;background:var(--pl-warna,#0B7A35)}
+#pulau .pl-ikon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+#pulau .pl-ikon img{width:100%;height:100%;object-fit:cover;display:block}
+#pulau .pl-ikon .garis{stroke-dasharray:24;stroke-dashoffset:24}
+#pulau.turun .pl-ikon .garis{stroke-dashoffset:0;transition:stroke-dashoffset .38s .26s ease-out}
+#pulau .pl-teks{min-width:0;font-size:12.5px;line-height:18px;font-weight:500;padding:5px 0;letter-spacing:0;text-transform:none;white-space:normal;overflow-wrap:anywhere;opacity:0;transition:opacity .16s}
+#pulau .pl-teks b{display:block;font-weight:700}#pulau .pl-teks small{display:block;font-size:11.5px;line-height:16px;color:#64748B;font-weight:400}
+#pulau .pl-teks.dua{padding:0 0 2px}
+#pulau.lebar .pl-isi:not(.lama) .pl-teks{opacity:1;transition:opacity .28s .12s}
+#pulau.lebar.tekan-ikon .pl-isi:not(.lama) .pl-ikon{animation:pl-napas .46s ease-in-out}
+@keyframes pl-napas{45%{transform:scale(1.07)}}
+#pulauSuara{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;top:0;left:0}
+@media (prefers-reduced-motion:reduce){#pulau,#pulau *{transition-duration:.01ms!important;animation:none!important}}
+@media print{#pulau,#pulauSuara{display:none!important}}
+</style>
+<script id="pulau-js">
+/* ==================== PESAN KAPSUL (sama di ketiga aplikasi) ==================== */
+const Pulau = (() => {
+  const IKON = {
+    hijau: '<svg viewBox="0 0 24 24"><path class="garis" d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+    gagal: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg>',
+    putus: '<svg viewBox="0 0 24 24"><path d="M12 19h.01M8.5 15.4a5 5 0 0 1 7 0M5 11.8a10 10 0 0 1 4-2.4M19 11.8a10 10 0 0 0-5-2.7M4 4l16 16"/></svg>',
+    sesi: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    info: '<svg viewBox="0 0 24 24"><path d="M12 11v6M12 7h.01"/></svg>'
+  };
+  const WARNA = { hijau: '#0B7A35', gagal: '#DC2626', putus: '#D97706', sesi: '#D97706', info: '#D97706' };
+  let el = null, suara = null, jadwal = [], terakhir = '';
+  const nanti = (f, ms) => jadwal.push(setTimeout(f, ms));
+  const bersihkanJadwal = () => jadwal.splice(0).forEach(clearTimeout);
+
+  function pasang() {
+    if (el) return;
+    el = document.createElement('div'); el.id = 'pulau'; el.className = 'no-print'; el.setAttribute('aria-hidden', 'true');
+    suara = document.createElement('div'); suara.id = 'pulauSuara'; suara.setAttribute('role', 'status'); suara.setAttribute('aria-live', 'polite');
+    document.body.append(el, suara);
+    el.addEventListener('mousedown', e => e.preventDefault()); // keyboard tetap terbuka
+    el.addEventListener('click', e => { e.stopPropagation(); tutup(); });
+    const vv = window.visualViewport;
+    const ikut = () => { if (el.classList.contains('turun')) el.style.setProperty('--pl-vv', Math.max(0, Math.round(vv.offsetTop)) + 'px'); };
+    if (vv) { vv.addEventListener('scroll', ikut); vv.addEventListener('resize', ikut); }
+  }
+
+  /* pesan teknis dari server dijadikan kalimat yang mudah dibaca */
+  function rapikan(teks) {
+    let t = String(teks ?? '').trim();
+    if (t.length > 10 && !/[a-z]/.test(t)) {
+      t = t.toLowerCase().replace(/(^|[.!?]\s+)([a-z])/g, (m, a, b) => a + b.toUpperCase())
+        .replace(/\bnis\b/gi, 'NIS').replace(/\bbittoqoh\b/gi, 'BITTOQOH');
+    }
+    return t.replace(/(TypeError:\s*)?(Failed to fetch|NetworkError when attempting to fetch resource|Load failed|Network request failed|fetch failed)\.?/gi, 'internet terputus')
+      .replace(/^internet terputus$/i, 'Internet terputus, coba lagi')
+      .replace(/^(Login gagal:\s*)?Invalid login credentials\.?$/i, 'Email atau kata sandi salah')
+      .replace(/^(Login gagal:\s*)?.*(rate limit|too many requests).*$/i, 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi')
+      .replace(/\s(ke|di|dari) Supabase\b/g, '').replace(/^Klien Supabase belum aktif.*$/i, 'Layanan belum termuat. Periksa internet lalu buka ulang')
+      .replace(/\bRP\s(?=\d)/gi, 'Rp. ').replace(/\.$/, '');
+  }
+  function jenisDari(t) {
+    if (/perangkat lain|sudah berakhir|keluar otomatis|terlalu banyak|tunggu \d/i.test(t)) return 'sesi';
+    if (/internet|jaringan|koneksi|belum dipastikan/i.test(t)) return 'putus';
+    return 'gagal';
+  }
+
+  function tampil({ jenis = 'hijau', teks = '', judul = '', foto, inisial = '', lama = 0, tetap = false } = {}) {
+    pasang(); bersihkanJadwal();
+    const isi = document.createElement('div'); isi.className = 'pl-isi';
+    const ikon = document.createElement('div'); ikon.className = 'pl-ikon'; ikon.style.setProperty('--pl-warna', WARNA[jenis]);
+    if (foto !== undefined) {
+      ikon.textContent = inisial;
+      if (foto) { const g = new Image(); g.alt = ''; g.onload = () => ikon.replaceChildren(g); g.src = foto; }
+    } else ikon.innerHTML = IKON[jenis];
+    isi.append(ikon);
+    if (judul || teks) {
+      const k = document.createElement('div'); k.className = 'pl-teks';
+      if (judul) { const b = document.createElement('b'); b.textContent = judul; k.append(b); }
+      if (teks && judul) { const s = document.createElement('small'); s.textContent = teks; k.append(s); k.classList.add('dua'); }
+      else if (teks) k.append(teks);
+      isi.append(k);
+    }
+    terakhir = [judul, teks].filter(Boolean).join(' ');
+    suara.textContent = terakhir || 'Tersimpan';
+    const sudah = el.classList.contains('turun');
+    [...el.children].forEach(x => { if (sudah) { x.classList.add('lama'); setTimeout(() => x.remove(), 220); } else x.remove(); });
+    el.append(isi);
+    const adaTeks = !!(judul || teks);
+    const batas = Math.min(window.innerWidth - 24, 420), lebar = adaTeks ? Math.min(batas, Math.ceil((isi.offsetWidth + 2) / 2) * 2) : 40;
+    if (adaTeks) isi.style.width = lebar + 'px'; // baris tidak berubah selama kapsul melebar
+    const tinggi = adaTeks ? Math.max(40, isi.offsetHeight) : 40;
+    const buka = () => { el.style.width = lebar + 'px'; el.style.height = tinggi + 'px'; el.classList.toggle('lebar', adaTeks); };
+    el.classList.remove('tekan-ikon');
+    el.style.setProperty('--pl-vv', Math.max(0, Math.round(window.visualViewport?.offsetTop || 0)) + 'px');
+    if (sudah) buka();
+    else { el.style.width = el.style.height = '40px'; el.classList.remove('lebar'); void el.offsetWidth; el.classList.add('turun'); nanti(buka, 300); }
+    if (jenis !== 'hijau') nanti(() => el.classList.add('tekan-ikon'), sudah ? 60 : 420);
+    if (!tetap) nanti(tutup, lama || (adaTeks ? Math.min(9000, Math.max(3200, 1900 + terakhir.length * 62)) : 1500));
+  }
+  function tutup() {
+    if (!el || !el.classList.contains('turun')) return;
+    bersihkanJadwal();
+    const kecil = el.classList.contains('lebar');
+    el.classList.remove('lebar', 'tekan-ikon'); el.style.width = el.style.height = '40px';
+    nanti(() => el.classList.remove('turun'), kecil ? 300 : 0);
+  }
+  return {
+    tampil, tutup, rapikan,
+    hijau: (teks, judul = '') => tampil({ jenis: 'hijau', teks, judul }),
+    info: teks => tampil({ jenis: 'info', teks: rapikan(teks) }),
+    gagal(teks) { const t = rapikan(teks); tampil({ jenis: jenisDari(t), teks: t, tetap: /sudah berakhir|keluar otomatis/i.test(t) }); },
+    centang: () => tampil({ jenis: 'hijau' }),
+    get teks() { return el?.classList.contains('turun') ? terakhir : ''; }
+  };
+})();
+</script>
 <script>
 /* ==================== KUNCI ZOOM MULTI-TOUCH, DOUBLE TAP & NAVIGASI BAWAH ==================== */
 (function lockMobileZoomAndNav() {
@@ -1705,7 +1813,6 @@ function handleNominalRibuanInput(inputEl, stateKey) {
 function resetLoginModalInputs() {
   const pwdInput = document.getElementById('loginPassword');
   if (pwdInput) pwdInput.value = '';
-  setLoginError('');
   window.angkatPanelLogin?.(0);
 }
 
@@ -1718,15 +1825,10 @@ function resetTopUpModuleInputs() {
   const nisEl = document.getElementById('topupNisInput');
   const nomEl = document.getElementById('topupNominalInput');
   const ketEl = document.getElementById('topupKetInput');
-  const fbEl = document.getElementById('topupFeedback');
 
   if (nisEl) nisEl.value = '';
   if (nomEl) nomEl.value = '';
   if (ketEl) ketEl.value = '';
-  if (fbEl) {
-    fbEl.textContent = '';
-    fbEl.classList.add('hidden');
-  }
 }
 
 function resetKasirUtamaModuleInputs() {
@@ -1740,16 +1842,11 @@ function resetKasirUtamaModuleInputs() {
   const nomEl = document.getElementById('kasirNominalInput');
   const ketEl = document.getElementById('kasirKeteranganInput');
   const tokoEl = document.getElementById('kasirSumberTokoSelect');
-  const msgEl = document.getElementById('kasirMsgBox');
 
   if (nisEl) nisEl.value = '';
   if (nomEl) nomEl.value = '';
   if (ketEl) ketEl.value = '';
   if (tokoEl) tokoEl.selectedIndex = 0;
-  if (msgEl) {
-    msgEl.textContent = '';
-    msgEl.classList.add('hidden');
-  }
 }
 
 function resetQrPageInputs() {
@@ -1829,9 +1926,7 @@ function getSavedBendaharaEmail() {
 
 function setSavedBendaharaEmail() {
   const emailInput = document.getElementById('loginEmail');
-  const emailLabel = document.getElementById('savedBendaharaEmailLabel');
   if (emailInput) emailInput.value = DEFAULT_BENDAHARA_EMAIL;
-  if (emailLabel) emailLabel.textContent = DEFAULT_BENDAHARA_EMAIL;
 }
 
 function formatRupiah(n) {
@@ -2626,17 +2721,9 @@ function closeModal(id, instant = false) {
 }
 
 function setLoginError(msg) {
-  const box = document.getElementById('loginErrorBox');
-  const txt = document.getElementById('loginErrorText');
-  if (!box || !txt) return;
-  if (!msg) {
-    box.classList.add('hidden');
-    txt.textContent = '';
-  } else {
-    txt.textContent = String(msg).toUpperCase();
-    box.classList.remove('hidden');
-  }
+  if (msg) Pulau.gagal(msg); else Pulau.tutup();
 }
+
 
 function playStackSlideToDashboard() {
   return new Promise(resolve => {
@@ -3793,8 +3880,6 @@ function renderTopUpFormHtml() {
           class="w-full px-3.5 py-2.5 rounded-[12px] border border-slate-300 text-xs uppercase focus:outline-none focus:border-brand" />
       </div>
 
-      <div id="topupFeedback" class="hidden text-xs font-semibold px-3 py-2 rounded-[10px] uppercase"></div>
-
       <button type="button" id="topupSubmitBtn" ${state.topupSubmitting ? 'disabled' : ''} onclick="handleTopUpSubmit()"
         class="touch-press w-full py-3 rounded-[12px] bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-xs font-bold uppercase">
         ${state.topupSubmitting ? 'MEMPROSES...' : 'PROSES TOP UP'}
@@ -3830,13 +3915,8 @@ function renderTopUpTarget() {
   tampilkanBiodata(prev, state.topupNis, s, renderTopUpPreviewCard(s, d));
 }
 
-function showTopUpMsg(msg, isErr = false) {
-  const el = document.getElementById('topupFeedback');
-  if (!el) return;
-  el.textContent = String(msg).toUpperCase();
-  el.className = `text-xs font-semibold px-3 py-2 rounded-[10px] uppercase ${isErr ? 'bg-rose-50 text-rose-600' : 'bg-brand-light text-brand-dark'}`;
-  el.classList.remove('hidden');
-}
+function showTopUpMsg(msg) { Pulau.gagal(msg); }
+
 
 async function handleTopUpSubmit() {
   if (state.topupSubmitting) return;
@@ -3870,7 +3950,7 @@ async function handleTopUpSubmit() {
 
   if (state.slideModuleKey === 'topup') renderSlideModuleBody('topup');
   else renderCurrentModule();
-  showTopUpMsg(`TOP UP ${formatRupiah(nom)} BERHASIL. SALDO BARU: ${formatRupiah(saldoBaru)}`, false);
+  Pulau.hijau(`${s.nama} • Saldo ${formatRpTitik(saldoBaru)}`, `Top up ${formatRpTitik(nom)} berhasil`);
 }
 
 /* ==================== 6. MODUL KASIR ==================== */
@@ -3990,8 +4070,6 @@ function renderKasirUtamaSlideHtml() {
           </div>
         </div>
 
-        <div id="kasirMsgBox" class="hidden text-xs font-semibold px-3 py-2 rounded-[10px] uppercase"></div>
-
         <button type="button" ${state.kasirSubmitting ? 'disabled' : ''} onclick="handleKasirSubmit()"
           class="touch-press w-full py-3 rounded-[12px] bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-xs font-bold uppercase">
           ${state.kasirSubmitting ? 'MEMPROSES...' : 'KONFIRMASI TRANSAKSI KANTIN'}
@@ -4053,13 +4131,8 @@ function tampilkanBiodata(kotak, nis, santri, html) {
   kotak._muat = setTimeout(() => kartu.classList.remove('sedang-muat'), SHIMMER_PREVIEW_MS);
 }
 
-function showKasirMsg(msg, isErr = false) {
-  const el = document.getElementById('kasirMsgBox');
-  if (!el) return;
-  el.textContent = String(msg).toUpperCase();
-  el.className = `text-xs font-semibold px-3 py-2 rounded-[10px] uppercase ${isErr ? 'bg-rose-50 text-rose-600' : 'bg-brand-light text-brand-dark'}`;
-  el.classList.remove('hidden');
-}
+function showKasirMsg(msg) { Pulau.gagal(msg); }
+
 
 async function handleKasirSubmit() {
   if (state.kasirSubmitting) return;
@@ -4098,6 +4171,7 @@ async function handleKasirSubmit() {
 
   if (state.slideModuleKey === 'kasir_utama') renderSlideModuleBody('kasir_utama');
   else renderCurrentModule();
+  Pulau.hijau(`${s.nama} • ${tokoClean}`, `Transaksi masuk ${formatRpTitik(nom)}`);
 }
 
 /* ==================== 7. QR SANTRI & SCANNER ==================== */
@@ -4536,10 +4610,10 @@ async function markCouponUsed(couponId) {
     } finally { kuponDiproses.delete(couponId); }
     if (!state.user) return;
     if (!hasil || (!hasil.ok && hasil.kode !== 'SUDAH_DIPAKAI')) {
-      window.alert('Kupon belum berhasil ditandai. Periksa internet lalu coba lagi.');
+      Pulau.gagal('Kupon belum berhasil ditandai. Periksa internet lalu coba lagi.');
       return;
     }
-    if (!hasil.ok) window.alert(`Kupon ${kupon.noTransaksi} sudah pernah dipakai.`);
+    if (!hasil.ok) Pulau.gagal(`Kupon ${kupon.noTransaksi} sudah pernah dipakai.`);
   }
   saveKuponsToCache(state.kuponList.map(k => k.id === couponId ? { ...k, used: true } : k));
   if (state.slideModuleKey === 'kupon') renderSlideModuleBody('kupon');
@@ -4982,7 +5056,7 @@ const Pantul=(()=>{
     if (!password) return;
     const visible = password.type === 'password';
     password.type = visible ? 'text' : 'password';
-    toggle.textContent = visible ? 'Sembunyi' : 'Lihat';
+    toggle.textContent = visible ? 'TUTUP' : 'LIHAT';
     toggle.setAttribute('aria-label', visible ? 'Sembunyikan password' : 'Tampilkan password');
   });
   // Penguncian latar dipicu oleh MutationObserver saat kelas popup berubah.
